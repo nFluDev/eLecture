@@ -5,8 +5,8 @@ build/
 .env.local
 *.log
 .DS_Store
-uploads/
-recordings/
+/uploads/
+/recordings/
 tmp/
 apps/api/prisma/migrations/**/migration_lock.toml.bak
 coverage/
