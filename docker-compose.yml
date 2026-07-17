@@ -1,16 +1,9 @@
-version: "3.8"
-
 services:
   app:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: electure-app
     restart: unless-stopped
-    ports:
-      - "3001:3001"
-    env_file:
-      - .env
     environment:
       - NODE_ENV=production
       - PORT=3001
