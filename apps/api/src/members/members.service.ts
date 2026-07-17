@@ -213,12 +213,32 @@ export class MembersService {
       where: { userId_universityId: { userId, universityId: ctx.universityId } },
     });
     if (!membership) throw new NotFoundException('Üyelik bulunamadı.');
+    const target = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      include: { memberships: true },
+    });
+    // Cross-tenant takeover guard: an admin may change the login email only
+    // for accounts whose sole membership is in THIS university. Accounts tied
+    // to other universities must change their own e-mail themselves.
+    const foreignMembership = target.memberships.some(
+      (m) => m.universityId !== ctx.universityId,
+    );
+    if (foreignMembership) {
+      throw new ForbiddenException(
+        'Bu kullanıcının başka üniversitelerde de üyeliği var; e-posta değişikliğini yalnızca kullanıcının kendisi yapabilir.',
+      );
+    }
     const emailTaken = await this.prisma.user.findUnique({ where: { email: normalized } });
     if (emailTaken && emailTaken.id !== userId) {
       throw new ConflictException('Bu e-posta başka bir hesapta kullanılıyor.');
     }
     await this.prisma.$transaction([
       this.prisma.user.update({ where: { id: userId }, data: { email: normalized } }),
+      // All sessions are revoked so a stale session can't outlive the change.
+      this.prisma.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
       this.prisma.auditLog.create({
         data: {
           universityId: ctx.universityId,
@@ -228,5 +248,12 @@ export class MembersService {
         },
       }),
     ]);
+    // Inform the OLD address so the account owner notices a hostile change.
+    await this.mail.send({
+      to: target.email,
+      subject: `${config.appName} — Hesap e-postanız değiştirildi`,
+      html: `<p>Hesabınızın e-posta adresi bir üniversite yöneticisi tarafından <b>${normalized}</b> olarak güncellendi. Bu işlemi siz talep etmediyseniz kurumunuzla iletişime geçin.</p>`,
+      text: `Hesabınızın e-posta adresi ${normalized} olarak güncellendi. Bu işlemi siz talep etmediyseniz kurumunuzla iletişime geçin.`,
+    });
   }
 }

@@ -45,7 +45,12 @@ export class KidrReportsController {
     return report;
   }
 
-  /** Manual PDF upload — the fallback path of the scraper (§7.3). */
+  /**
+   * Manual PDF upload — the fallback path of the scraper (§7.3).
+   * kidr_reports is a GLOBAL shared table; to prevent cross-tenant data
+   * poisoning this is limited to admins (grantable only from the CLI, §4).
+   */
+  @Roles('ADMIN')
   @Post('upload')
   @UseInterceptors(FileInterceptor('pdf', { limits: { fileSize: 50 * 1024 * 1024 } }))
   async upload(

@@ -109,7 +109,7 @@ export function attachYjsServer(server: Server, prisma: PrismaService): void {
       const payload = await jwt.verifyAsync<AccessTokenPayload>(token);
       const document = await prisma.kidrDocument.findUnique({
         where: { id: docId },
-        select: { id: true, universityId: true },
+        select: { id: true, universityId: true, ownerId: true },
       });
       if (!document) throw new Error('doc-not-found');
       if (document.universityId) {
@@ -123,6 +123,9 @@ export function attachYjsServer(server: Server, prisma: PrismaService): void {
           },
         });
         if (!membership) throw new Error('forbidden');
+      } else if (document.ownerId !== payload.sub) {
+        // Orphaned document (university deleted): only the owner may connect.
+        throw new Error('forbidden');
       }
       wss.handleUpgrade(request, socket, head, (ws) => handleConnection(ws, docId));
     } catch {
