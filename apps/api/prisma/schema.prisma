@@ -1,0 +1,421 @@
+// AkademiQ core (app) database schema — project.md §3.1.
+// University-specific data NEVER lives here; it goes to each university's
+// own Postgres server, managed with raw `pg` (project.md §20).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ----- Enums -----
+
+enum MembershipRole {
+  ADMIN
+  EDITOR
+  PARTICIPANT
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  CANCELLED
+  EXPIRED
+}
+
+enum JoinRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ImportBatchStatus {
+  PENDING
+  EXTRACTING
+  CONVERTING
+  WRITING
+  COMPLETED
+  FAILED
+}
+
+// ----- Identity -----
+
+model User {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  passwordHash    String
+  firstName       String
+  lastName        String
+  emailVerifiedAt DateTime?
+  activePhotoId   String?   @unique
+  activePhoto     UserPhoto? @relation("ActivePhoto", fields: [activePhotoId], references: [id], onDelete: SetNull)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  photos              UserPhoto[]          @relation("UserPhotos")
+  memberships         Membership[]
+  joinRequests        JoinRequest[]        @relation("Requester")
+  decidedJoinRequests JoinRequest[]        @relation("Decider")
+  sentInvitations     Invitation[]
+  notifications       Notification[]
+  refreshTokens       RefreshToken[]
+  emailTokens         EmailToken[]
+  chatMessages        ChatMessage[]
+  callLogs            CallLogParticipant[]
+  recordings          Recording[]
+  recordingShares     RecordingShare[]
+  importBatches       ImportBatch[]
+  auditLogs           AuditLog[]
+  kidrDocuments       KidrDocument[]
+
+  @@map("users")
+}
+
+model UserPhoto {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation("UserPhotos", fields: [userId], references: [id], onDelete: Cascade)
+  path      String
+  sha256    String
+  createdAt DateTime @default(now())
+
+  activeFor User? @relation("ActivePhoto")
+
+  @@unique([userId, sha256])
+  @@map("user_photos")
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  userAgent String?
+  ip        String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// Single table for e-mail verification and password reset tokens.
+model EmailToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String // VERIFY_EMAIL | RESET_PASSWORD
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, kind])
+  @@map("email_tokens")
+}
+
+// ----- Tenancy -----
+
+model University {
+  id          String  @id @default(cuid())
+  name        String  @unique
+  slug        String  @unique
+  isDemo      Boolean @default(false)
+  // KIDR editor is a separately sold module (project.md §7.1)
+  kidrEnabled Boolean @default(false)
+  createdAt   DateTime @default(now())
+
+  memberships    Membership[]
+  invitations    Invitation[]
+  joinRequests   JoinRequest[]
+  dbConfig       UniversityDbConfig?
+  importBatches  ImportBatch[]
+  templates      DashboardTemplate[]
+  kidrDocuments  KidrDocument[]
+  kidrReport     KidrReport?
+  auditLogs      AuditLog[]
+  chatMessages   ChatMessage[]
+  callLogs       CallLog[]
+
+  @@map("universities")
+}
+
+model Membership {
+  id           String         @id @default(cuid())
+  userId       String
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  universityId String
+  university   University     @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  role         MembershipRole @default(PARTICIPANT)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@unique([userId, universityId])
+  @@index([universityId])
+  @@map("memberships")
+}
+
+model Invitation {
+  id           String           @id @default(cuid())
+  email        String
+  universityId String
+  university   University       @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  role         MembershipRole   @default(PARTICIPANT)
+  tokenHash    String           @unique
+  status       InvitationStatus @default(PENDING)
+  invitedById  String
+  invitedBy    User             @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+  expiresAt    DateTime
+  createdAt    DateTime         @default(now())
+
+  @@index([email])
+  @@index([universityId, status])
+  @@map("invitations")
+}
+
+model JoinRequest {
+  id           String            @id @default(cuid())
+  userId       String
+  user         User              @relation("Requester", fields: [userId], references: [id], onDelete: Cascade)
+  universityId String
+  university   University        @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  status       JoinRequestStatus @default(PENDING)
+  decidedById  String?
+  decidedBy    User?             @relation("Decider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt    DateTime?
+  createdAt    DateTime          @default(now())
+
+  @@unique([userId, universityId])
+  @@index([universityId, status])
+  @@map("join_requests")
+}
+
+// Encrypted connection URL of each university's own Postgres (AES-256-GCM).
+model UniversityDbConfig {
+  id           String     @id @default(cuid())
+  universityId String     @unique
+  university   University @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  encryptedUrl String
+  lastTestedAt DateTime?
+  lastTestOk   Boolean?
+  updatedAt    DateTime   @updatedAt
+  createdAt    DateTime   @default(now())
+
+  @@map("university_db_configs")
+}
+
+// ----- Notifications -----
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String    @default("")
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+// ----- Chat / Calls / Recordings (phases 4-5) -----
+
+model ChatMessage {
+  id           String      @id @default(cuid())
+  universityId String?
+  university   University? @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  roomId       String
+  senderId     String
+  sender       User        @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  content      String
+  createdAt    DateTime    @default(now())
+
+  @@index([roomId, createdAt])
+  @@map("chat_messages")
+}
+
+model CallLog {
+  id           String      @id @default(cuid())
+  universityId String?
+  university   University? @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  startedAt    DateTime    @default(now())
+  endedAt      DateTime?
+  kind         String // AUDIO | VIDEO | SCREEN
+  participants CallLogParticipant[]
+
+  @@map("call_logs")
+}
+
+model CallLogParticipant {
+  id       String  @id @default(cuid())
+  callId   String
+  call     CallLog @relation(fields: [callId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt DateTime @default(now())
+  leftAt   DateTime?
+  missed   Boolean @default(false)
+
+  @@index([userId])
+  @@map("call_log_participants")
+}
+
+model Recording {
+  id        String   @id @default(cuid())
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  path      String
+  sizeBytes BigInt   @default(0)
+  duration  Int? // seconds
+  title     String   @default("")
+  createdAt DateTime @default(now())
+
+  shares RecordingShare[]
+
+  @@map("recordings")
+}
+
+model RecordingShare {
+  id          String    @id @default(cuid())
+  recordingId String
+  recording   Recording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@unique([recordingId, userId])
+  @@map("recording_shares")
+}
+
+// ----- Data import (phase 2) -----
+
+model ImportBatch {
+  id           String            @id @default(cuid())
+  universityId String
+  university   University        @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status       ImportBatchStatus @default(PENDING)
+  sourceName   String // uploaded file name (zip/rar/xlsx)
+  files        Json? // [{ name, table, rows, status, error? }]
+  totalRows    Int               @default(0)
+  error        String?
+  createdAt    DateTime          @default(now())
+  finishedAt   DateTime?
+
+  @@index([universityId, createdAt])
+  @@map("import_batches")
+}
+
+// ----- Dashboard templates (phase 3) -----
+
+model DashboardTemplate {
+  id               String     @id @default(cuid())
+  universityId     String
+  university       University @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  name             String
+  isPublished      Boolean    @default(false)
+  publishedVersion Int        @default(0)
+  createdById      String?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  categories DashboardCategory[]
+
+  @@index([universityId])
+  @@map("dashboard_templates")
+}
+
+model DashboardCategory {
+  id         String            @id @default(cuid())
+  templateId String
+  template   DashboardTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  name       String
+  // HOME | COMPARE | CUSTOM — HOME and COMPARE are locked (project.md §11)
+  kind       String            @default("CUSTOM")
+  order      Int               @default(0)
+  createdAt  DateTime          @default(now())
+
+  cards DashboardCard[]
+
+  @@index([templateId, order])
+  @@map("dashboard_categories")
+}
+
+model DashboardCard {
+  id         String            @id @default(cuid())
+  categoryId String
+  category   DashboardCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  // KPI | CHART | TABLE | COMPARE_KPI | COMPARE_DELTA | COMPARE_TREND | HOME_*
+  type       String
+  title      String            @default("")
+  // Safe query definition: table + columns + aggregation + filters + sort.
+  // Raw SQL is never stored nor accepted (project.md §11).
+  queryDef   Json?
+  // Grid layout: { x, y, w, h } on a high-resolution grid
+  layout     Json?
+  // Card-type specific options (default chart mode, formatting, ...)
+  options    Json?
+  order      Int               @default(0)
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  @@index([categoryId, order])
+  @@map("dashboard_cards")
+}
+
+// ----- KIDR (phases 4 & 6) -----
+
+model KidrDocument {
+  id           String      @id @default(cuid())
+  universityId String?
+  university   University? @relation(fields: [universityId], references: [id], onDelete: SetNull)
+  ownerId      String
+  owner        User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  title        String
+  // Yjs document state (binary) — collaborative content source of truth
+  ydoc         Bytes?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@map("kidr_documents")
+}
+
+// Latest published KIDR report of each (external) university, parsed into
+// sections. One record per university; newer year overwrites (project.md §7.3).
+model KidrReport {
+  id             String      @id @default(cuid())
+  universityId   String?     @unique
+  university     University? @relation(fields: [universityId], references: [id], onDelete: SetNull)
+  universityName String      @unique
+  year           Int
+  pdfPath        String?
+  // [{ code: "A.1", title, text }] — raw text fallback lives in a single section
+  sections       Json
+  fetchedAt      DateTime    @default(now())
+
+  @@map("kidr_reports")
+}
+
+// ----- Audit -----
+
+model AuditLog {
+  id           String      @id @default(cuid())
+  universityId String?
+  university   University? @relation(fields: [universityId], references: [id], onDelete: SetNull)
+  userId       String?
+  user         User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action       String
+  details      Json?
+  createdAt    DateTime    @default(now())
+
+  @@index([universityId, createdAt])
+  @@map("audit_log")
+}
