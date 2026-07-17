@@ -11,3 +11,6 @@ tmp/
 apps/api/prisma/migrations/**/migration_lock.toml.bak
 coverage/
 .vite/
+project.md
+PROGRESS.md
+excelToJson.md
