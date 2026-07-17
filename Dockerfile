@@ -22,7 +22,8 @@ COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
 RUN npm ci
 
-# Kaynak kod + build
+# Kaynak kod + build (Cache-bust to force rebuild)
+# Timestamp: 2026-07-18T00:18:00
 COPY . .
 RUN npm run prisma:generate \
   && npm run build
