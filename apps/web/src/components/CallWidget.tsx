@@ -76,7 +76,7 @@ export function CallWidget() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 20 }}
-            className="fixed bottom-4 right-4 z-30 w-72 rounded-xl border border-border bg-surface shadow-2xl"
+            className="fixed bottom-4 right-4 z-30 w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-border bg-surface shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-border px-3 py-2">
               <span className="flex items-center gap-1.5 text-xs font-semibold">
@@ -94,7 +94,13 @@ export function CallWidget() {
 
             {!minimized ? (
               <div className="p-3">
-                <div className="grid max-h-40 grid-cols-2 gap-1.5 overflow-y-auto">
+                {call.sharePaused ? (
+                  <div className="mb-2 rounded-lg border border-primary/40 bg-primary-soft/50 px-3 py-2 text-[10px] text-primary">
+                    Yayın duraklatıldı — paylaştığınız sayfadan ayrıldınız. Sayfaya dönünce
+                    otomatik sürer.
+                  </div>
+                ) : null}
+                <div className="grid max-h-48 grid-cols-2 gap-1.5 overflow-y-auto">
                   <div className="rounded-lg bg-primary-soft p-2">
                     <div className="truncate text-[10px] font-medium text-primary">
                       Siz {call.muted ? '(sessiz)' : ''}
@@ -106,7 +112,7 @@ export function CallWidget() {
                 </div>
 
                 {/* Sohbet */}
-                <div className="mt-2 max-h-28 space-y-1 overflow-y-auto rounded-lg bg-surface-2 p-2">
+                <div className="mt-2 max-h-40 min-h-16 space-y-1 overflow-y-auto rounded-lg bg-surface-2 p-2">
                   {call.chat.length === 0 ? (
                     <p className="text-[10px] text-text-muted">Yazılı sohbet…</p>
                   ) : (

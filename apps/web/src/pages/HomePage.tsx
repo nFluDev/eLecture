@@ -9,7 +9,7 @@ import { useUniversity } from '../lib/university';
  */
 export function HomePage() {
   const { user } = useAuth();
-  const { active, canSeeData } = useUniversity();
+  const { active, canViewData } = useUniversity();
   const { template, loading } = useDashboard();
   const homeCategory = template?.categories.find((c) => c.kind === 'HOME');
 
@@ -30,7 +30,7 @@ export function HomePage() {
           </p>
         )}
 
-        {active && canSeeData ? (
+        {active && canViewData ? (
           loading ? (
             <div className="mt-8 h-64 animate-pulse rounded-xl bg-surface-2" />
           ) : homeCategory ? (

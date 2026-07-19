@@ -17,7 +17,7 @@ export function MembersTab() {
   const [loading, setLoading] = useState(true);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<'PARTICIPANT' | 'EDITOR'>('PARTICIPANT');
+  const [inviteRole, setInviteRole] = useState<'PARTICIPANT' | 'MEMBER' | 'EDITOR'>('PARTICIPANT');
   const [emailEdit, setEmailEdit] = useState<MemberItem | null>(null);
   const [newEmail, setNewEmail] = useState('');
 
@@ -66,7 +66,7 @@ export function MembersTab() {
     }
   }
 
-  async function changeRole(member: MemberItem, newRole: 'EDITOR' | 'PARTICIPANT') {
+  async function changeRole(member: MemberItem, newRole: 'EDITOR' | 'MEMBER' | 'PARTICIPANT') {
     try {
       await api(`/members/${member.userId}/role`, { method: 'PATCH', body: { role: newRole } });
       toast('success', 'Rol güncellendi.');
@@ -142,9 +142,12 @@ export function MembersTab() {
                     <select
                       className="rounded-md border border-border bg-surface px-2 py-1 text-xs"
                       value={m.role}
-                      onChange={(e) => changeRole(m, e.target.value as 'EDITOR' | 'PARTICIPANT')}
+                      onChange={(e) =>
+                        changeRole(m, e.target.value as 'EDITOR' | 'MEMBER' | 'PARTICIPANT')
+                      }
                     >
                       <option value="EDITOR">Editör</option>
+                      <option value="MEMBER">Üye</option>
                       <option value="PARTICIPANT">Katılımcı</option>
                     </select>
                   ) : (
@@ -197,22 +200,25 @@ export function MembersTab() {
               required
             />
           </div>
-          {isAdmin ? (
-            <div>
-              <label className="mb-1.5 block text-xs font-medium">Rol</label>
-              <select
-                className="field"
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value as 'PARTICIPANT' | 'EDITOR')}
-              >
-                <option value="PARTICIPANT">Katılımcı</option>
-                <option value="EDITOR">Editör</option>
-              </select>
-            </div>
-          ) : null}
+          <div>
+            <label className="mb-1.5 block text-xs font-medium">Rol</label>
+            <select
+              className="field"
+              value={inviteRole}
+              onChange={(e) =>
+                setInviteRole(e.target.value as 'PARTICIPANT' | 'MEMBER' | 'EDITOR')
+              }
+            >
+              <option value="PARTICIPANT">Katılımcı — veri göremez, sohbet/aramaya katılır</option>
+              <option value="MEMBER">Üye — panoları ve karşılaştırmayı görüntüler</option>
+              {isAdmin ? (
+                <option value="EDITOR">Editör — veri yönetir, şablon kurar</option>
+              ) : null}
+            </select>
+          </div>
           <p className="text-xs leading-relaxed text-text-muted">
-            E-posta kayıtlı bir hesaba aitse kullanıcı doğrudan üniversiteye bağlanır;
-            değilse davet bağlantısı gönderilir.
+            E-posta kayıtlı bir hesaba aitse kullanıcı doğrudan üniversiteye bağlanır ve
+            e-postayla bilgilendirilir; değilse davet bağlantısı gönderilir.
           </p>
           <button type="submit" className="btn-primary">
             Davet Gönder

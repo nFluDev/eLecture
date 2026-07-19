@@ -33,8 +33,9 @@ export class TemplatesController {
 
   /**
    * The active published template. Viewers refetch when publishedVersion
-   * changes (F5 / navigation — project.md §20).
+   * changes (F5 / navigation — project.md §20). Members may view.
    */
+  @Roles('ADMIN', 'EDITOR', 'MEMBER')
   @Get('published')
   published(@UniContext() ctx: UniversityContext) {
     return this.templates.getPublished(ctx.universityId);

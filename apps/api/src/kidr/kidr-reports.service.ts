@@ -13,10 +13,30 @@ const SECTION_HEAD_RE = /^([A-D])((?:\.\d+)*)\.?\s+(.{3,120})$/;
  * sections and upserts kidr_reports (one row per university). A manual PDF
  * upload path exists as the reliable fallback.
  */
+export interface ScrapeProgress {
+  running: boolean;
+  phase: 'idle' | 'listing' | 'downloading' | 'done' | 'failed';
+  current: number;
+  total: number;
+  imported: number;
+  lastError: string | null;
+  finishedAt: string | null;
+}
+
 @Injectable()
 export class KidrReportsService {
   private readonly logger = new Logger(KidrReportsService.name);
   private scraping = false;
+  /** UI'daki ilerleme çubuğu (7/221 gibi) bu durumu poll'lar. */
+  progress: ScrapeProgress = {
+    running: false,
+    phase: 'idle',
+    current: 0,
+    total: 0,
+    imported: 0,
+    lastError: null,
+    finishedAt: null,
+  };
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -133,6 +153,15 @@ export class KidrReportsService {
   async scrape(): Promise<{ found: number; imported: number }> {
     if (this.scraping) return { found: 0, imported: 0 };
     this.scraping = true;
+    this.progress = {
+      running: true,
+      phase: 'listing',
+      current: 0,
+      total: 0,
+      imported: 0,
+      lastError: null,
+      finishedAt: null,
+    };
     const delayMs = Number(process.env.YOKAK_SCRAPE_DELAY_MS ?? 3000);
     let found = 0;
     let imported = 0;
@@ -160,8 +189,11 @@ export class KidrReportsService {
 
       found = candidates.size;
       this.logger.log(`YÖKAK taraması: ${found} aday rapor bulundu.`);
+      this.progress.phase = 'downloading';
+      this.progress.total = found;
 
       for (const [name, { url, year }] of candidates) {
+        this.progress.current += 1;
         try {
           const existing = await this.prisma.kidrReport.findUnique({
             where: { universityName: name },
@@ -180,14 +212,22 @@ export class KidrReportsService {
           const { sections } = await this.parsePdf(buffer);
           await this.upsertReport(name, year, sections);
           imported += 1;
+          this.progress.imported = imported;
           this.logger.log(`Rapor içe aktarıldı: ${name} (${year})`);
         } catch (e) {
           this.logger.warn(`Rapor atlandı (${name}): ${e}`);
         }
       }
+      this.progress.phase = 'done';
       return { found, imported };
+    } catch (e) {
+      this.progress.phase = 'failed';
+      this.progress.lastError = e instanceof Error ? e.message : String(e);
+      throw e;
     } finally {
       this.scraping = false;
+      this.progress.running = false;
+      this.progress.finishedAt = new Date().toISOString();
     }
   }
 }

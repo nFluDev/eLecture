@@ -44,9 +44,13 @@ interface CallContextValue {
   peers: CallPeer[];
   muted: boolean;
   shareMode: ShareMode;
+  /** 'page' modunda paylaşılan sayfadan uzaktayken true (yayın duraklı). */
+  sharePaused: boolean;
   recording: boolean;
   chat: ChatEntry[];
   startCall: (userIds: string[]) => Promise<void>;
+  /** Bildirim üzerinden hâlâ aktif bir odaya katılma (§8). */
+  joinCall: (room: string) => Promise<void>;
   acceptIncoming: () => Promise<void>;
   rejectIncoming: () => void;
   hangup: () => void;
@@ -101,7 +105,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recordingIdRef = useRef<string | null>(null);
   const recordStartRef = useRef(0);
-  const sharePageRef = useRef<string | null>(null);
+  /** "Sadece bu sayfa" modunda paylaşımın bağlı olduğu sayfa yolu. */
+  const [sharePage, setSharePage] = useState<string | null>(null);
 
   const [connected, setConnected] = useState(false);
   const [incoming, setIncoming] = useState<IncomingCall | null>(null);
@@ -184,6 +189,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     setRoom(null);
     setPeers([]);
     setShareMode('off');
+    setSharePage(null);
     setChat([]);
   }, []);
 
@@ -242,6 +248,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
             if (!pc) pc = createPc(from, 'Katılımcı');
             try {
               if (payload.sdp) {
+                // Offer glare: iki taraf aynı anda offer üretirse kendi
+                // bekleyen offer'ımızı geri alıp karşınınkini kabul ederiz —
+                // aksi halde müzakere kilitlenip görüntü/ses hiç akmıyordu.
+                if (payload.sdp.type === 'offer' && pc.signalingState !== 'stable') {
+                  await pc.setLocalDescription({ type: 'rollback' }).catch(() => undefined);
+                }
                 await pc.setRemoteDescription(payload.sdp);
                 if (payload.sdp.type === 'offer') {
                   await pc.setLocalDescription(await pc.createAnswer());
@@ -293,25 +305,53 @@ export function CallProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
-  // ----- Sayfa paylaşım modu: "sadece bu sayfa" gezinince duraklar (§8) -----
+  // ----- Sayfa paylaşım modu (§8) -----
+  // 'site': akış olduğu gibi gider (sekme yayını gezinmeyi zaten takip eder).
+  // 'page': paylaşım başlatılan sayfadan ayrılınca yayın DURAKLAR (kare
+  // dondurulur), sayfaya dönünce kendiliğinden sürer.
+  const sharePaused =
+    shareMode === 'page' && sharePage !== null && location.pathname !== sharePage;
+
   useEffect(() => {
-    if (shareMode !== 'page' || !screenStreamRef.current) return;
-    const onSharedPage = location.pathname === sharePageRef.current;
+    if (!screenStreamRef.current) return;
+    const enabled = shareMode === 'site' || !sharePaused;
     for (const track of screenStreamRef.current.getVideoTracks()) {
-      track.enabled = onSharedPage;
+      track.enabled = enabled;
     }
-  }, [location.pathname, shareMode]);
+  }, [shareMode, sharePaused]);
 
   // ----- Public API -----
 
   const joinRoom = useCallback(
     async (roomId: string) => {
-      localStreamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Önce önceki aramanın kalıntılarını temizle — aksi halde eski peer'lar
+      // yeni aramada "hayalet katılımcı" olarak görünüyordu.
+      if (roomRef.current && roomRef.current !== roomId) {
+        send({ type: 'leave', room: roomRef.current });
+      }
+      for (const [, pc] of pcsRef.current) pc.close();
+      pcsRef.current.clear();
+      setPeers([]);
+      setChat([]);
+      if (!localStreamRef.current) {
+        localStreamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
       roomRef.current = roomId;
       setRoom(roomId);
       send({ type: 'join', room: roomId });
     },
     [send],
+  );
+
+  const joinCall = useCallback(
+    async (roomId: string) => {
+      try {
+        await joinRoom(roomId);
+      } catch {
+        toast('error', 'Mikrofona erişilemedi. Tarayıcı izinlerini kontrol edin.');
+      }
+    },
+    [joinRoom, toast],
   );
 
   const startCall = useCallback(
@@ -370,7 +410,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       try {
         const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
         screenStreamRef.current = stream;
-        sharePageRef.current = location.pathname;
+        setSharePage(location.pathname);
         setShareMode(mode);
         for (const [, pc] of pcsRef.current) {
           for (const track of stream.getTracks()) pc.addTrack(track, stream);
@@ -389,6 +429,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     screenStreamRef.current?.getTracks().forEach((t) => t.stop());
     screenStreamRef.current = null;
     setShareMode('off');
+    setSharePage(null);
     if (roomRef.current) send({ type: 'share-mode', room: roomRef.current, mode: 'off' });
   }, [send]);
 
@@ -396,10 +437,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const setShareModeLive = useCallback(
     (mode: Exclude<ShareMode, 'off'>) => {
       setShareMode(mode);
-      sharePageRef.current = location.pathname;
-      for (const track of screenStreamRef.current?.getVideoTracks() ?? []) {
-        track.enabled = true;
-      }
+      // "Bu sayfa" moduna geçişte referans sayfa, o an bakılan sayfadır.
+      setSharePage(location.pathname);
       if (roomRef.current) send({ type: 'share-mode', room: roomRef.current, mode });
     },
     [send, location.pathname],
@@ -467,9 +506,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
       peers,
       muted,
       shareMode,
+      sharePaused,
       recording,
       chat,
       startCall,
+      joinCall,
       acceptIncoming,
       rejectIncoming,
       hangup,
@@ -482,8 +523,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       sendChat,
     }),
     [
-      connected, incoming, room, peers, muted, shareMode, recording, chat,
-      startCall, acceptIncoming, rejectIncoming, hangup, toggleMute,
+      connected, incoming, room, peers, muted, shareMode, sharePaused, recording, chat,
+      startCall, joinCall, acceptIncoming, rejectIncoming, hangup, toggleMute,
       startShare, setShareModeLive, stopShareInternal, startRecording, stopRecording, sendChat,
     ],
   );

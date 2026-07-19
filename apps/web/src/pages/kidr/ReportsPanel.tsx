@@ -3,8 +3,19 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { Modal } from '../../components/ui/Modal';
+import { PinIcon } from '../../components/ui/icons';
 
 const SECTION_CHUNK = 6;
+
+interface ScrapeProgress {
+  running: boolean;
+  phase: 'idle' | 'listing' | 'downloading' | 'done' | 'failed';
+  current: number;
+  total: number;
+  imported: number;
+  lastError: string | null;
+  finishedAt: string | null;
+}
 
 /**
  * Other universities' latest KIDR reports (project.md §7.3).
@@ -33,8 +44,47 @@ export function ReportsPanel({
   const [visibleSections, setVisibleSections] = useState(SECTION_CHUNK);
   const [sectionCode, setSectionCode] = useState<string | null>(null);
   const [matched, setMatched] = useState<Array<{ name: string; year: number; section: KidrSection }>>([]);
+  const [scrape, setScrape] = useState<ScrapeProgress | null>(null);
   const detailCache = useRef(new Map<string, KidrReportItem>());
   const sentinelRef = useRef<HTMLDivElement>(null);
+
+  // Tarama sürerken 2 sn'de bir ilerlemeyi çek; bitince listeyi tazele.
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    const poll = () =>
+      api<ScrapeProgress>('/kidr/reports/scrape/status')
+        .then((p) => {
+          if (cancelled) return;
+          setScrape((prev) => {
+            if (prev?.running && !p.running) {
+              api<KidrReportListItem[]>('/kidr/reports').then(setReports).catch(() => undefined);
+            }
+            return p;
+          });
+        })
+        .catch(() => undefined);
+    poll();
+    const interval = setInterval(poll, 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [open]);
+
+  async function startScrape() {
+    await api('/kidr/reports/scrape', { method: 'POST' }).catch(() => undefined);
+    setScrape((p) => ({
+      running: true,
+      phase: 'listing',
+      current: 0,
+      total: 0,
+      imported: 0,
+      lastError: null,
+      finishedAt: null,
+      ...(p?.running ? p : {}),
+    }));
+  }
 
   const fetchDetail = useCallback(async (id: string): Promise<KidrReportItem | null> => {
     const cached = detailCache.current.get(id);
@@ -180,21 +230,22 @@ export function ReportsPanel({
                   >
                     {Array.from({ length: 13 }, (_, i) => i + 1).map((n) => (
                       <option key={n} value={n}>
-                        {n} üni
+                        {n}
                       </option>
                     ))}
                   </select>
                   <button
                     type="button"
-                    className={`rounded-md px-2 py-1 text-[10px] transition ${
+                    className={`rounded-md p-1.5 transition ${
                       pinned
-                        ? 'bg-primary-soft font-semibold text-primary'
-                        : 'text-text-muted hover:bg-surface-2'
+                        ? 'bg-primary-soft text-primary'
+                        : 'text-text-muted hover:bg-surface-2 hover:text-text'
                     }`}
                     onClick={() => setPinned((p) => !p)}
                     title="Sabitle: editörde tıklanan satırın bölümünü diğer üniversitelerden göster"
+                    aria-label="Paneli sabitle"
                   >
-                    📌
+                    <PinIcon size={13} />
                   </button>
                   <button
                     type="button"
@@ -239,10 +290,56 @@ export function ReportsPanel({
                     </p>
                   )
                 ) : reports.length === 0 ? (
-                  <p className="text-xs leading-relaxed text-text-muted">
-                    Henüz rapor toplanmadı. Raporlar YÖKAK sitesinden zamanlanmış görevle
-                    otomatik indirilir; her üniversitenin yalnızca en güncel raporu tutulur.
-                  </p>
+                  <div className="space-y-3">
+                    {scrape?.running ? (
+                      <div className="rounded-lg border border-border p-3">
+                        <div className="flex items-center justify-between text-[10px]">
+                          <span className="font-medium">
+                            {scrape.phase === 'listing'
+                              ? 'YÖKAK sayfası taranıyor…'
+                              : 'Raporlar indiriliyor…'}
+                          </span>
+                          {scrape.total > 0 ? (
+                            <span className="text-text-muted">
+                              {scrape.current}/{scrape.total} · {scrape.imported} içe aktarıldı
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
+                          <div
+                            className={`h-full rounded-full bg-primary transition-all duration-700 ${
+                              scrape.total === 0 ? 'w-1/4 animate-pulse' : ''
+                            }`}
+                            style={
+                              scrape.total > 0
+                                ? { width: `${Math.round((scrape.current / scrape.total) * 100)}%` }
+                                : undefined
+                            }
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-xs leading-relaxed text-text-muted">
+                          Henüz rapor toplanmadı. Raporlar YÖKAK sitesinden her gece otomatik
+                          indirilir; her üniversitenin yalnızca en güncel raporu tutulur.
+                          Beklemek istemiyorsanız şimdi başlatın:
+                        </p>
+                        <button type="button" className="btn-primary !py-2 text-xs" onClick={startScrape}>
+                          ⟳ Raporları Şimdi Topla
+                        </button>
+                        {scrape?.phase === 'failed' && scrape.lastError ? (
+                          <p className="text-[10px] text-danger">
+                            Son tarama başarısız: {scrape.lastError}
+                          </p>
+                        ) : scrape?.phase === 'done' && scrape.imported === 0 ? (
+                          <p className="text-[10px] leading-relaxed text-text-muted">
+                            Son tarama rapor bulamadı — YÖKAK sayfa yapısı değişmiş olabilir.
+                          </p>
+                        ) : null}
+                      </>
+                    )}
+                  </div>
                 ) : (
                   <ul className="space-y-1.5">
                     {reports.map((r, index) => (

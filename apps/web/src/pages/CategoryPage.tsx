@@ -6,10 +6,10 @@ import { useUniversity } from '../lib/university';
 /** Renders one CUSTOM category of the published template. */
 export function CategoryPage() {
   const { categoryId } = useParams<{ categoryId: string }>();
-  const { canSeeData } = useUniversity();
+  const { canViewData } = useUniversity();
   const { template, loading } = useDashboard();
 
-  if (!canSeeData) return <Navigate to="/" replace />;
+  if (!canViewData) return <Navigate to="/" replace />;
   if (loading) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">

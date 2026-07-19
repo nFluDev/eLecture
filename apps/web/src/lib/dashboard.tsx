@@ -27,12 +27,12 @@ export function useDashboard(): DashboardContextValue {
 
 /** Loads the published template for the active university (data roles only). */
 export function DashboardProvider({ children }: { children: ReactNode }) {
-  const { active, canSeeData } = useUniversity();
+  const { active, canViewData } = useUniversity();
   const [template, setTemplate] = useState<DashboardTemplateItem | null>(null);
   const [loading, setLoading] = useState(false);
 
   const reload = useCallback(() => {
-    if (!active || !canSeeData) {
+    if (!active || !canViewData) {
       setTemplate(null);
       return;
     }
@@ -41,7 +41,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       .then(setTemplate)
       .catch(() => setTemplate(null))
       .finally(() => setLoading(false));
-  }, [active, canSeeData]);
+  }, [active, canViewData]);
 
   useEffect(reload, [reload]);
 

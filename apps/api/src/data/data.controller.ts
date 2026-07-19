@@ -9,8 +9,9 @@ import {
 } from '../tenancy/university-context.guard';
 import { QueryService } from './query.service';
 
+// MEMBER dahil: üyeler yayınlanan kartların canlı verisini görüntüleyebilir.
 @UseGuards(JwtAuthGuard, UniversityContextGuard)
-@Roles('ADMIN', 'EDITOR')
+@Roles('ADMIN', 'EDITOR', 'MEMBER')
 @Controller('data')
 export class DataController {
   constructor(private readonly queries: QueryService) {}

@@ -1,6 +1,7 @@
 import type { NotificationItem } from '@akademiq/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import { useCall } from '../lib/call';
 import { useToast } from '../lib/toast';
 
 const TYPE_ICONS: Record<string, string> = {
@@ -16,8 +17,17 @@ const TYPE_ICONS: Record<string, string> = {
   RECORDING_SHARED: '📤',
 };
 
+/** Arama bildirimi 10 dk içindeyse hâlâ katılınabilir kabul edilir. */
+function activeCallRoom(n: NotificationItem): string | null {
+  if (n.type !== 'CALL_INCOMING') return null;
+  const room = (n.data as { room?: string } | null)?.room;
+  if (!room) return null;
+  return Date.now() - new Date(n.createdAt).getTime() < 10 * 60 * 1000 ? room : null;
+}
+
 export function NotificationsPage() {
   const { toast } = useToast();
+  const { joinCall } = useCall();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -88,6 +98,29 @@ export function NotificationsPage() {
                     <div className="mt-1 text-[10px] text-text-muted">
                       {new Date(n.createdAt).toLocaleString('tr-TR')}
                     </div>
+                    {activeCallRoom(n) ? (
+                      <div className="mt-2 flex gap-2">
+                        <span
+                          className="rounded-md bg-primary px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-primary-hover"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            markRead(n.id);
+                            joinCall(activeCallRoom(n)!);
+                          }}
+                        >
+                          📞 Katıl
+                        </span>
+                        <span
+                          className="rounded-md border border-border px-3 py-1.5 text-[11px] text-text-muted transition hover:bg-surface-2"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            markRead(n.id);
+                          }}
+                        >
+                          Reddet
+                        </span>
+                      </div>
+                    ) : null}
                   </div>
                   {!n.readAt ? (
                     <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-primary" />

@@ -77,14 +77,22 @@ export class KidrReportsController {
     return { message: 'Rapor içe aktarıldı.', sectionCount: sections.length };
   }
 
-  /** Manual scrape trigger for admins (the cron runs nightly anyway). */
-  @Roles('ADMIN')
+  /**
+   * Manual scrape trigger (cron nightly anyway). Fire-and-forget: progress is
+   * polled via scrape-status so the UI can show a 7/221 style bar.
+   */
   @Post('scrape')
   @HttpCode(200)
-  async scrape() {
-    const result = await this.reports.scrape();
-    return {
-      message: `Tarama tamamlandı: ${result.found} aday, ${result.imported} rapor içe aktarıldı.`,
-    };
+  scrape() {
+    if (this.reports.progress.running) {
+      return { message: 'Tarama zaten sürüyor.' };
+    }
+    void this.reports.scrape().catch(() => undefined);
+    return { message: 'Tarama başlatıldı.' };
+  }
+
+  @Get('scrape/status')
+  scrapeStatus() {
+    return this.reports.progress;
   }
 }

@@ -19,7 +19,10 @@ interface UniversityContextValue {
   /** Whether the switcher is locked (single membership, project.md §3.3). */
   locked: boolean;
   role: MembershipRole | null;
+  /** Management rights: import, builder, members (admin + editor). */
   canSeeData: boolean;
+  /** Viewing rights for published dashboards/comparison (+ member). */
+  canViewData: boolean;
   switchTo: (universityId: string) => void;
 }
 
@@ -60,6 +63,8 @@ export function UniversityProvider({ children }: { children: ReactNode }) {
       locked: memberships.length <= 1,
       role: active?.role ?? null,
       canSeeData: active?.role === 'ADMIN' || active?.role === 'EDITOR',
+      canViewData:
+        active?.role === 'ADMIN' || active?.role === 'EDITOR' || active?.role === 'MEMBER',
       switchTo,
     }),
     [memberships, active, switchTo],

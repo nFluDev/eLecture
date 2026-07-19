@@ -44,7 +44,7 @@ export class MembersService {
     ctx: UniversityContext,
     inviterId: string,
     email: string,
-    role: 'EDITOR' | 'PARTICIPANT' = 'PARTICIPANT',
+    role: 'EDITOR' | 'MEMBER' | 'PARTICIPANT' = 'PARTICIPANT',
   ): Promise<{ message: string }> {
     // Only admins may grant the editor role (project.md §4).
     if (role === 'EDITOR' && ctx.role !== 'ADMIN') {
@@ -76,6 +76,15 @@ export class MembersService {
         'Hesabınız bir editör tarafından üniversiteye bağlandı.',
         { universityId: ctx.universityId },
       );
+      // Bildirime ek olarak e-posta ile de giriş bağlantısı gider.
+      await this.mail
+        .send({
+          to: existingUser.email,
+          subject: `${config.appName} — ${university.name} üniversitesine eklendiniz`,
+          html: `<p>Hesabınız <b>${university.name}</b> çalışma alanına bağlandı.</p><p><a href="${config.appUrl}/giris">Giriş yapmak için tıklayın</a></p>`,
+          text: `Hesabınız ${university.name} çalışma alanına bağlandı. Giriş: ${config.appUrl}/giris`,
+        })
+        .catch(() => undefined);
       return { message: 'Kullanıcı üniversiteye bağlandı ve bilgilendirildi.' };
     }
 
@@ -176,7 +185,7 @@ export class MembersService {
     ctx: UniversityContext,
     actorId: string,
     userId: string,
-    role: 'EDITOR' | 'PARTICIPANT',
+    role: 'EDITOR' | 'MEMBER' | 'PARTICIPANT',
   ): Promise<void> {
     const membership = await this.prisma.membership.findUnique({
       where: { userId_universityId: { userId, universityId: ctx.universityId } },
@@ -200,11 +209,12 @@ export class MembersService {
     const university = await this.prisma.university.findUniqueOrThrow({
       where: { id: ctx.universityId },
     });
+    const roleLabel = { EDITOR: 'Editör', MEMBER: 'Üye', PARTICIPANT: 'Katılımcı' }[role];
     await this.notifications.notify(
       userId,
       'ROLE_CHANGED',
       `${university.name} üniversitesindeki rolünüz güncellendi`,
-      `Yeni rolünüz: ${role === 'EDITOR' ? 'Editör' : 'Katılımcı'}.`,
+      `Yeni rolünüz: ${roleLabel}.`,
       { universityId: ctx.universityId, role },
     );
   }

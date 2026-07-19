@@ -5,17 +5,21 @@
 
 // ----- Roles -----
 
-export const MEMBERSHIP_ROLES = ['ADMIN', 'EDITOR', 'PARTICIPANT'] as const;
+export const MEMBERSHIP_ROLES = ['ADMIN', 'EDITOR', 'MEMBER', 'PARTICIPANT'] as const;
 export type MembershipRole = (typeof MEMBERSHIP_ROLES)[number];
 
 export const ROLE_LABELS_TR: Record<MembershipRole, string> = {
   ADMIN: 'Yönetici',
   EDITOR: 'Editör',
+  MEMBER: 'Üye',
   PARTICIPANT: 'Katılımcı',
 };
 
-/** Roles allowed to see university data (see project.md §4). */
+/** Roles that MANAGE university data (import, builder, members — §4). */
 export const DATA_ROLES: readonly MembershipRole[] = ['ADMIN', 'EDITOR'];
+
+/** Roles that may VIEW published dashboards/comparison (member included). */
+export const VIEW_ROLES: readonly MembershipRole[] = ['ADMIN', 'EDITOR', 'MEMBER'];
 
 // ----- Auth DTOs -----
 

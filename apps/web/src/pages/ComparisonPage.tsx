@@ -9,10 +9,10 @@ import { useUniversity } from '../lib/university';
  * from live data bindings — nothing is hand-defined.
  */
 export function ComparisonPage() {
-  const { canSeeData } = useUniversity();
+  const { canViewData } = useUniversity();
   const { template, loading } = useDashboard();
 
-  if (!canSeeData) return <Navigate to="/" replace />;
+  if (!canViewData) return <Navigate to="/" replace />;
 
   const category = template?.categories.find((c) => c.kind === 'COMPARE');
 

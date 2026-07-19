@@ -26,6 +26,84 @@ function FieldHint({ children }: { children: React.ReactNode }) {
   return <p className="mt-1 text-[10px] leading-relaxed text-text-muted">{children}</p>;
 }
 
+/** `egitici_egitimi_katilimci_sayisi` → "Egitici Egitimi Katilimci Sayisi" */
+function humanize(ident: string): string {
+  return ident
+    .split('_')
+    .filter(Boolean)
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+const CATALOG_COLORS = [
+  '#2563eb', '#7c3aed', '#059669', '#d97706', '#dc2626',
+  '#0e7490', '#be185d', '#4f46e5', '#65a30d', '#c2410c',
+];
+
+/**
+ * Karşılaştırma kartları için dinamik metrik kataloğu: yıl kolonu olan her
+ * tablonun sayısal kolonları, insan diliyle etiketlenmiş seçim çiplerine
+ * dönüşür (tablo başına bir renk grubu). Kullanıcı tek tıkla metrik seçer;
+ * tablo/kolon/agregasyon bağlaması otomatik kurulur.
+ */
+interface CatalogMetric {
+  /** null → satır sayısı (count) metriği */
+  column: string | null;
+  label: string;
+}
+
+interface CatalogTable {
+  table: string;
+  label: string;
+  color: string;
+  yearColumn: string;
+  textColumns: string[];
+  metrics: CatalogMetric[];
+}
+
+async function buildMetricCatalog(tables: DbTableInfo[]): Promise<CatalogTable[]> {
+  const catalog: CatalogTable[] = [];
+  const results = await Promise.all(
+    tables.slice(0, 24).map(async (t) => {
+      try {
+        const [columns, preview] = await Promise.all([
+          api<string[]>(`/university-db/tables/${t.name}/columns`),
+          api<DbTablePage>(`/university-db/tables/${t.name}?page=1`),
+        ]);
+        return { table: t.name, columns, rows: preview.rows };
+      } catch {
+        return null;
+      }
+    }),
+  );
+  for (const entry of results) {
+    if (!entry) continue;
+    const yearColumn =
+      entry.columns.find((c) => c === 'year') ??
+      entry.columns.find((c) => /yil|year/.test(c));
+    if (!yearColumn) continue; // yılsız tablo karşılaştırılamaz
+    const numeric = entry.columns.filter(
+      (c) => c !== yearColumn && looksNumeric(entry.rows, c),
+    );
+    const textColumns = entry.columns.filter(
+      (c) => c !== yearColumn && !numeric.includes(c),
+    );
+    const metrics: CatalogMetric[] = [
+      ...numeric.map((c) => ({ column: c as string | null, label: humanize(c) })),
+      { column: null, label: 'Kayıt Sayısı' },
+    ];
+    catalog.push({
+      table: entry.table,
+      label: humanize(entry.table.replace(/^t_\d+_/, '')),
+      color: CATALOG_COLORS[catalog.length % CATALOG_COLORS.length],
+      yearColumn,
+      textColumns,
+      metrics,
+    });
+  }
+  return catalog;
+}
+
 const AGG_LABELS: Record<QueryAgg | 'none', string> = {
   none: 'Ham değer',
   sum: 'Toplam',
@@ -88,14 +166,47 @@ export function CardConfigModal({
   const [mode, setMode] = useState<ChartMode>((initial?.options?.mode as ChartMode) ?? 'bar');
   const [text, setText] = useState((initial?.options?.text as string) ?? '');
 
+  // Karşılaştırma kartları: metrik kataloğu (akıllı, tek tık akışı)
+  const isCompare = cardType.startsWith('COMPARE');
+  const [catalog, setCatalog] = useState<CatalogTable[] | null>(null);
+  const [selectedMetric, setSelectedMetric] = useState<string | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+
   const needsTable = cardType !== 'HOME_WELCOME';
 
   useEffect(() => {
     if (!open || !needsTable) return;
     api<DbTableInfo[]>('/university-db/tables')
-      .then(setTables)
+      .then((list) => {
+        setTables(list);
+        // Karşılaştırma türlerinde metrik kataloğunu arka planda kur.
+        if (isCompare) {
+          buildMetricCatalog(list)
+            .then(setCatalog)
+            .catch(() => setCatalog([]));
+        }
+      })
       .catch(() => toast('error', 'Tablolar yüklenemedi. Veritabanı bağlantısını kontrol edin.'));
-  }, [open, needsTable, toast]);
+  }, [open, needsTable, isCompare, toast]);
+
+  /** Metrik çipine tıklama: tüm bağlamayı tek hamlede kurar. */
+  function pickMetric(cat: CatalogTable, metric: CatalogMetric) {
+    setSelectedMetric(`${cat.table}:${metric.column ?? '__count__'}`);
+    setTable(cat.table);
+    setYearColumn(cat.yearColumn);
+    if (metric.column) {
+      setValueColumn(metric.column);
+      setAgg('sum');
+    } else {
+      // Kayıt sayısı: yıl kolonu üzerinden satır say.
+      setValueColumn(cat.yearColumn);
+      setAgg('count');
+    }
+    if (cardType === 'COMPARE_DELTA') {
+      setCategoryColumn((prev) => prev || cat.textColumns[0] || '');
+    }
+    setTitle((prev) => (prev.trim() ? prev : `${metric.label} — ${cat.label}`));
+  }
 
   // Restore bindings when editing an existing card.
   useEffect(() => {
@@ -287,6 +398,105 @@ export function CardConfigModal({
           </div>
         ) : (
           <>
+            {/* Karşılaştırma: metrik kataloğu — tek tıkla bağlama (akademiq deseni) */}
+            {isCompare ? (
+              <div>
+                <label className="mb-2 block text-xs font-medium">
+                  Karşılaştırılacak metriği seçin
+                </label>
+                {catalog === null ? (
+                  <div className="space-y-2">
+                    {[0, 1].map((i) => (
+                      <div key={i} className="h-10 animate-pulse rounded-lg bg-surface-2" />
+                    ))}
+                  </div>
+                ) : catalog.length === 0 ? (
+                  <p className="rounded-lg border border-border p-3 text-xs leading-relaxed text-text-muted">
+                    Yıl bilgisi içeren tablo bulunamadı. Veri İçe Aktarma sekmesinde
+                    &quot;Veri yılı&quot; seçerek import yaparsanız tablolar burada
+                    karşılaştırılabilir metriklere dönüşür.
+                  </p>
+                ) : (
+                  <div className="max-h-64 space-y-3 overflow-y-auto rounded-lg border border-border p-3">
+                    {catalog.map((cat) => (
+                      <div key={cat.table}>
+                        <div className="mb-1.5 flex items-center gap-2">
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ background: cat.color }}
+                          />
+                          <span
+                            className="text-[10px] font-semibold uppercase tracking-wider"
+                            style={{ color: cat.color }}
+                          >
+                            {cat.label}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 pl-4">
+                          {cat.metrics.map((m) => {
+                            const key = `${cat.table}:${m.column ?? '__count__'}`;
+                            const isSelected = selectedMetric === key;
+                            return (
+                              <button
+                                key={key}
+                                type="button"
+                                onClick={() => pickMetric(cat, m)}
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] transition ${
+                                  isSelected
+                                    ? 'font-semibold'
+                                    : 'border-border text-text-muted hover:border-primary/60 hover:text-text'
+                                }`}
+                                style={
+                                  isSelected
+                                    ? {
+                                        background: `${cat.color}1f`,
+                                        borderColor: `${cat.color}99`,
+                                        color: cat.color,
+                                      }
+                                    : undefined
+                                }
+                              >
+                                {m.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {cardType === 'COMPARE_DELTA' && selectedMetric && table ? (
+                  <div className="mt-3">
+                    <label className="mb-1.5 block text-xs font-medium">
+                      Satır kırılımı (kategori)
+                    </label>
+                    <select
+                      className="field"
+                      value={categoryColumn}
+                      onChange={(e) => setCategoryColumn(e.target.value)}
+                    >
+                      {(catalog?.find((c) => c.table === table)?.textColumns ?? []).map((c) => (
+                        <option key={c} value={c}>
+                          {humanize(c)}
+                        </option>
+                      ))}
+                    </select>
+                    <FieldHint>
+                      Delta tablosunun satırları — iki yıl bu kırılımda karşılaştırılır.
+                    </FieldHint>
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  className="mt-2 text-[10px] text-text-muted underline-offset-2 hover:text-primary hover:underline"
+                  onClick={() => setAdvancedOpen((o) => !o)}
+                >
+                  {advancedOpen ? 'Gelişmiş ayarları gizle' : 'Gelişmiş ayarlar (tablo/kolon elle seç)'}
+                </button>
+              </div>
+            ) : null}
+
+            <div className={isCompare && !advancedOpen ? 'hidden' : 'space-y-4'}>
             <div>
               <label className="mb-1.5 block text-xs font-medium">Veri tablosu</label>
               <select className="field" value={table} onChange={(e) => setTable(e.target.value)}>
@@ -431,6 +641,7 @@ export function CardConfigModal({
                 ) : null}
               </div>
             ) : null}
+            </div>
           </>
         )}
 

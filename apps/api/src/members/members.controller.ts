@@ -25,13 +25,15 @@ class InviteDto {
   email!: string;
 
   @IsOptional()
-  @IsIn(['EDITOR', 'PARTICIPANT'])
-  role?: 'EDITOR' | 'PARTICIPANT';
+  @IsIn(['EDITOR', 'MEMBER', 'PARTICIPANT'])
+  role?: 'EDITOR' | 'MEMBER' | 'PARTICIPANT';
 }
 
 class RoleDto {
-  @IsIn(['EDITOR', 'PARTICIPANT'], { message: 'Rol EDITOR veya PARTICIPANT olmalı.' })
-  role!: 'EDITOR' | 'PARTICIPANT';
+  @IsIn(['EDITOR', 'MEMBER', 'PARTICIPANT'], {
+    message: 'Rol EDITOR, MEMBER veya PARTICIPANT olmalı.',
+  })
+  role!: 'EDITOR' | 'MEMBER' | 'PARTICIPANT';
 }
 
 class EmailDto {
