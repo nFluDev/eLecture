@@ -8,7 +8,7 @@ import {
 import { createHash, randomBytes } from 'crypto';
 import type { InvitationItem, MemberItem, MembershipRole } from '@akademiq/shared';
 import { config } from '../config/config';
-import { MailDeliveryError, MailService } from '../mail/mail.service';
+import { MailDeliveryError, MailService, escapeHtml } from '../mail/mail.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UniversityContext } from '../tenancy/university-context.guard';
@@ -81,7 +81,7 @@ export class MembersService {
         .send({
           to: existingUser.email,
           subject: `${config.appName} — ${university.name} üniversitesine eklendiniz`,
-          html: `<p>Hesabınız <b>${university.name}</b> çalışma alanına bağlandı.</p><p><a href="${config.appUrl}/giris">Giriş yapmak için tıklayın</a></p>`,
+          html: `<p>Hesabınız <b>${escapeHtml(university.name)}</b> çalışma alanına bağlandı.</p><p><a href="${config.appUrl}/giris">Giriş yapmak için tıklayın</a></p>`,
           text: `Hesabınız ${university.name} çalışma alanına bağlandı. Giriş: ${config.appUrl}/giris`,
         })
         .catch(() => undefined);
@@ -111,7 +111,7 @@ export class MembersService {
       await this.mail.send({
         to: normalized,
         subject: `${config.appName} — ${university.name} daveti`,
-        html: `<p>${university.name} sizi ${config.appName} platformuna davet ediyor.</p><p><a href="${url}">Kayıt olmak için tıklayın</a></p>`,
+        html: `<p>${escapeHtml(university.name)} sizi ${config.appName} platformuna davet ediyor.</p><p><a href="${url}">Kayıt olmak için tıklayın</a></p>`,
         text: `${university.name} sizi ${config.appName} platformuna davet ediyor. Kayıt: ${url}`,
       });
     } catch (e) {
@@ -270,7 +270,7 @@ export class MembersService {
     await this.mail.send({
       to: target.email,
       subject: `${config.appName} — Hesap e-postanız değiştirildi`,
-      html: `<p>Hesabınızın e-posta adresi bir üniversite yöneticisi tarafından <b>${normalized}</b> olarak güncellendi. Bu işlemi siz talep etmediyseniz kurumunuzla iletişime geçin.</p>`,
+      html: `<p>Hesabınızın e-posta adresi bir üniversite yöneticisi tarafından <b>${escapeHtml(normalized)}</b> olarak güncellendi. Bu işlemi siz talep etmediyseniz kurumunuzla iletişime geçin.</p>`,
       text: `Hesabınızın e-posta adresi ${normalized} olarak güncellendi. Bu işlemi siz talep etmediyseniz kurumunuzla iletişime geçin.`,
     }).catch(() => undefined);
   }

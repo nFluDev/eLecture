@@ -17,6 +17,16 @@ export class MailDeliveryError extends Error {
   }
 }
 
+/** Mail gövdesine gömülen dinamik değerler için HTML kaçışı. */
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /**
  * SMTP mailer with a development fallback: when SMTP_HOST is empty,
  * mails are not sent — their content (including action links) is logged

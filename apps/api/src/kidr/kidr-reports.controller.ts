@@ -80,6 +80,9 @@ export class KidrReportsController {
   /**
    * Manual scrape trigger (cron nightly anyway). Fire-and-forget: progress is
    * polled via scrape-status so the UI can show a 7/221 style bar.
+   * Bilinçli karar: editör+ tetikleyebilir (rapor paneli editörün aracıdır);
+   * YÖKAK'a saygı için tek-uçuş kilidine ek olarak manuel tetikler arasında
+   * cooldown uygulanır.
    */
   @Post('scrape')
   @HttpCode(200)
@@ -87,12 +90,27 @@ export class KidrReportsController {
     if (this.reports.progress.running) {
       return { message: 'Tarama zaten sürüyor.' };
     }
+    const finishedAt = this.reports.progress.finishedAt;
+    if (finishedAt && Date.now() - new Date(finishedAt).getTime() < 10 * 60 * 1000) {
+      return { message: 'Tarama az önce çalıştı; 10 dakika sonra yeniden deneyebilirsiniz.' };
+    }
     void this.reports.scrape().catch(() => undefined);
     return { message: 'Tarama başlatıldı.' };
   }
 
+  /**
+   * Not: sınıf seviyesindeki @Roles('ADMIN','EDITOR') + entitlement guard bu
+   * uçları da kapsar — üye/katılımcı erişemez. lastError, upstream gövdesini
+   * sızdırmamak için kısaltılıp düz metne indirgenir.
+   */
   @Get('scrape/status')
   scrapeStatus() {
-    return this.reports.progress;
+    const p = this.reports.progress;
+    return {
+      ...p,
+      lastError: p.lastError
+        ? p.lastError.replace(/<[^>]*>/g, '').slice(0, 200)
+        : null,
+    };
   }
 }
