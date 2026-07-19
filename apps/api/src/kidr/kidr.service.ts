@@ -76,8 +76,16 @@ export class KidrService {
     return document;
   }
 
-  async deleteDocument(universityId: string, id: string) {
-    await this.assertDocument(universityId, id);
+  async deleteDocument(
+    universityId: string,
+    id: string,
+    actor: { userId: string; role: string },
+  ) {
+    const document = await this.assertDocument(universityId, id);
+    // Üye yalnızca kendi dokümanını silebilir; editör+ hepsini yönetir.
+    if (actor.role === 'MEMBER' && document.ownerId !== actor.userId) {
+      throw new ForbiddenException('Yalnızca kendi dokümanınızı silebilirsiniz.');
+    }
     await this.prisma.kidrDocument.delete({ where: { id } });
   }
 

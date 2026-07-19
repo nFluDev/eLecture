@@ -30,7 +30,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Ana Sayfa', icon: '⌂', access: 'none' },
   { to: '/karsilastirma', label: 'Karşılaştırma', icon: '⇄', access: 'view' },
   { to: '/yonetim', label: 'Yönetim', icon: '⚙', access: 'manage' },
-  { to: '/kidr', label: 'KİDR Editörü', icon: '✎', access: 'manage' },
+  { to: '/kidr', label: 'KİDR Editörü', icon: '✎', access: 'view' },
   { to: '/kayitlar', label: 'Kayıtlar', icon: '▣', access: 'none' },
 ];
 

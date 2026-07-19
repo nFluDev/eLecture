@@ -28,8 +28,9 @@ const SYSTEM_PROMPT =
   'Daima resmi, kurumsal ve akıcı bir Türkçe kullanırsın. Uydurma sayısal veri üretmezsin; sana verilen kurum verilerine dayanırsın. ' +
   'Verilmeyen bilgiler için genel ve temkinli kurumsal ifadeler kullanırsın. Yanıtlarında başlık tekrarı ve gereksiz giriş cümlesi olmaz.';
 
+// ÜYE dahil: üyeler KİDR raporu yazabilir (AI komutları dahil).
 @UseGuards(JwtAuthGuard, UniversityContextGuard, KidrEntitlementGuard)
-@Roles('ADMIN', 'EDITOR')
+@Roles('ADMIN', 'EDITOR', 'MEMBER')
 @Controller('kidr')
 export class KidrController {
   constructor(
@@ -56,8 +57,15 @@ export class KidrController {
 
   @Delete('documents/:id')
   @HttpCode(200)
-  async remove(@UniContext() ctx: UniversityContext, @Param('id') id: string) {
-    await this.kidr.deleteDocument(ctx.universityId, id);
+  async remove(
+    @UniContext() ctx: UniversityContext,
+    @AuthUser() user: AccessTokenPayload,
+    @Param('id') id: string,
+  ) {
+    await this.kidr.deleteDocument(ctx.universityId, id, {
+      userId: user.sub,
+      role: ctx.role,
+    });
     return { message: 'Doküman silindi.' };
   }
 

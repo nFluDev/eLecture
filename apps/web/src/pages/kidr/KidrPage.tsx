@@ -18,14 +18,15 @@ interface KidrDocListItem {
  * gated by the per-university entitlement flag.
  */
 export function KidrPage() {
-  const { active, canSeeData } = useUniversity();
+  const { active, canViewData } = useUniversity();
   const { toast } = useToast();
   const confirm = useConfirm();
   const [documents, setDocuments] = useState<KidrDocListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [openDocId, setOpenDocId] = useState<string | null>(null);
 
-  const enabled = Boolean(active?.kidrEnabled) && canSeeData;
+  // Üyeler de rapor yazabilir (ve diğer üniversitelerin raporlarını okur).
+  const enabled = Boolean(active?.kidrEnabled) && canViewData;
 
   const load = useCallback(() => {
     if (!enabled) {

@@ -24,8 +24,10 @@ import {
 import { KidrEntitlementGuard } from './kidr.service';
 import { KidrReportsService } from './kidr-reports.service';
 
+// ÜYE dahil: rapor paneli (listeleme/okuma) rapor yazan herkese açık.
+// Tarama tetikleme/durum ve manuel upload metot seviyesinde daha sıkı.
 @UseGuards(JwtAuthGuard, UniversityContextGuard, KidrEntitlementGuard)
-@Roles('ADMIN', 'EDITOR')
+@Roles('ADMIN', 'EDITOR', 'MEMBER')
 @Controller('kidr/reports')
 export class KidrReportsController {
   constructor(
@@ -84,6 +86,7 @@ export class KidrReportsController {
    * YÖKAK'a saygı için tek-uçuş kilidine ek olarak manuel tetikler arasında
    * cooldown uygulanır.
    */
+  @Roles('ADMIN', 'EDITOR')
   @Post('scrape')
   @HttpCode(200)
   scrape() {
@@ -103,6 +106,7 @@ export class KidrReportsController {
    * uçları da kapsar — üye/katılımcı erişemez. lastError, upstream gövdesini
    * sızdırmamak için kısaltılıp düz metne indirgenir.
    */
+  @Roles('ADMIN', 'EDITOR')
   @Get('scrape/status')
   scrapeStatus() {
     const p = this.reports.progress;
