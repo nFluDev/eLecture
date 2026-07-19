@@ -128,7 +128,10 @@ export class KidrService {
     for (const report of reports) {
       if (excludeName && report.universityName === excludeName) continue;
       const sections = (report.sections as unknown as KidrSection[]) ?? [];
-      const section = sections.find((s) => s.code === code || s.code.startsWith(`${code}.`));
+      // Tam/alt eşleşme yoksa ana harf bölümüne (A.1 → A) geri düş.
+      const section =
+        sections.find((s) => s.code === code || s.code.startsWith(`${code}.`)) ??
+        sections.find((s) => s.code === code[0]);
       if (!section) continue;
       const chunk = `--- ${report.universityName} (${report.year}) ${section.code}:\n${section.text.slice(0, 1500)}`;
       if (used + chunk.length > MAX_CONTEXT / 2) break;

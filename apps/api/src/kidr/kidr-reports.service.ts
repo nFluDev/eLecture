@@ -2,10 +2,31 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PDFParse } from 'pdf-parse';
 import type { KidrSection } from '@akademiq/shared';
+import { KIDR_TEMPLATE } from '@akademiq/shared';
 import { PrismaService } from '../prisma/prisma.service';
 
 const YOKAK_URL = 'https://mis.yokak.gov.tr/Report/KidrRapor';
 const SECTION_HEAD_RE = /^([A-D])((?:\.\d+)*)\.?\s+(.{3,120})$/;
+
+/** Sayfadaki hex/desimal HTML entity'lerini çözer (&#xDC; → Ü). */
+function decodeEntities(value: string): string {
+  return value
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(Number(dec)))
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;|&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function fetchErrorMessage(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  const cause = (e as { cause?: { code?: string; message?: string } }).cause;
+  return cause ? `${e.message} (${cause.code ?? cause.message ?? 'bilinmeyen neden'})` : e.message;
+}
 
 /**
  * KIDR report pipeline (project.md §7.3): a scheduled job scans the YÖKAK
@@ -55,33 +76,69 @@ export class KidrReportsService {
   }
 
   /**
-   * Sections are detected by heading numbering patterns (A., B.1., ...).
+   * Sections are detected by heading numbering patterns. İki nesil biçim
+   * desteklenir (gerçek PDF'lerde doğrulandı):
+   *  - Eski: "A.1. Başlık" bileşik kodlu satırlar.
+   *  - Yeni (2025): ana bölüm "A. BAŞLIK", altlar yalnızca "1. Başlık".
+   *    Çıplak numaralı satırlar iç listelerle karışabildiğinden yalnızca
+   *    YÖKAK şablon başlığıyla eşleşenler alt bölüm sayılır.
    * Parsing need not be perfect: when nothing is detected the whole report is
    * kept as a single RAW section so the panel never shows empty (§20).
    */
   splitSections(text: string): KidrSection[] {
+    const normalize = (s: string) =>
+      s.toLocaleLowerCase('tr').replace(/[^a-zçğıöşü0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+    const templateByCode = new Map(
+      KIDR_TEMPLATE.map((t) => [t.code, normalize(t.title)]),
+    );
+
     const lines = text.split(/\r?\n/);
     const sections: KidrSection[] = [];
     let current: KidrSection | null = null;
+    let currentLetter: string | null = null;
+
+    const push = () => {
+      if (current) sections.push(current);
+    };
 
     for (const line of lines) {
       const trimmed = line.trim();
-      const match = SECTION_HEAD_RE.exec(trimmed);
-      if (match && trimmed.length < 130) {
-        if (current) sections.push(current);
+      const compound = SECTION_HEAD_RE.exec(trimmed);
+      const bare = /^(\d{1,2})\.?\s+(.{3,90})$/.exec(trimmed);
+
+      if (compound && trimmed.length < 130) {
+        push();
+        currentLetter = compound[1];
         current = {
-          code: `${match[1]}${match[2] ?? ''}`,
-          title: match[3].trim(),
+          code: `${compound[1]}${compound[2] ?? ''}`,
+          title: compound[3].trim(),
           text: '',
         };
+      } else if (bare && currentLetter && trimmed.length < 100) {
+        // "1. Liderlik ve Kalite" → şablonda A.1 başlığıyla örtüşüyorsa bölümdür.
+        const candidateCode = `${currentLetter}.${bare[1]}`;
+        const templateTitle = templateByCode.get(candidateCode);
+        const lineTitle = normalize(bare[2]);
+        const matches =
+          templateTitle &&
+          (lineTitle.includes(templateTitle) ||
+            templateTitle.includes(lineTitle) ||
+            lineTitle.slice(0, 25) === templateTitle.slice(0, 25));
+        if (matches) {
+          push();
+          current = { code: candidateCode, title: bare[2].trim(), text: '' };
+        } else if (current) {
+          current.text += `${line}\n`;
+        }
       } else if (/^SONUÇ\s+VE\s+DEĞERLENDİRME/i.test(trimmed)) {
-        if (current) sections.push(current);
+        push();
+        currentLetter = null;
         current = { code: 'SONUC', title: 'SONUÇ VE DEĞERLENDİRME', text: '' };
       } else if (current) {
         current.text += `${line}\n`;
       }
     }
-    if (current) sections.push(current);
+    push();
 
     const meaningful = sections.filter((s) => s.text.trim().length > 40);
     if (meaningful.length === 0) {
@@ -143,6 +200,31 @@ export class KidrReportsService {
     };
   }
 
+  /**
+   * PDF indirir; yönlendirilen "bulunamadı" HTML sayfalarını elemek için
+   * içerik türü + %PDF imzası doğrulanır. Geçici hatada bir kez tekrar dener.
+   */
+  private async downloadPdf(url: string): Promise<Buffer | null> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          const buffer = Buffer.from(await res.arrayBuffer());
+          if (buffer.subarray(0, 5).toString('latin1').startsWith('%PDF')) return buffer;
+          return null; // 200 döndü ama PDF değil (404 sayfasına redirect)
+        }
+        if (res.status >= 500) {
+          await new Promise((r) => setTimeout(r, 4000));
+          continue;
+        }
+        return null;
+      } catch {
+        await new Promise((r) => setTimeout(r, 4000));
+      }
+    }
+    return null;
+  }
+
   // ----- Scheduled scraper (respectful: delays + retries, §7.3) -----
 
   @Cron(process.env.YOKAK_SCRAPE_CRON ?? '0 3 * * *')
@@ -172,19 +254,29 @@ export class KidrReportsService {
       if (!res.ok) throw new Error(`YÖKAK sayfası ${res.status} döndü`);
       const html = await res.text();
 
-      // Anchor'ları yakala: href + link metni (üniversite adı adayı).
-      const linkRe = /<a[^>]+href="([^"]*kidr[^"]*\.pdf)"[^>]*>([\s\S]*?)<\/a>/gi;
-      const candidates = new Map<string, { url: string; year: number }>();
-      let match: RegExpExecArray | null;
-      while ((match = linkRe.exec(html)) !== null) {
-        const url = new URL(match[1], YOKAK_URL).toString();
-        const label = match[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-        const yearMatch = `${url} ${label}`.match(/(20\d{2})/g);
-        const year = yearMatch ? Number(yearMatch[yearMatch.length - 1]) : 0;
-        const name = label.toLocaleUpperCase('tr');
-        if (!name || year === 0) continue;
-        const existing = candidates.get(name);
-        if (!existing || existing.year < year) candidates.set(name, { url, year });
+      // Gerçek sayfa yapısı (doğrulandı): her üniversite bir <div class="card">
+      // bloğu; ad <div class="card-header"> içinde HTML-entity kodlu, yıl
+      // linkleri gövdede TIRNAKSIZ href'lerle (href=../images/report/kidr-ID-YIL.pdf)
+      // ve link metni yalnızca yıldır. Sayfada henüz yayınlanmamış (302→404)
+      // gelecek yıllar da listelendiğinden TÜM yıllar tutulur; indirme büyükten
+      // küçüğe dener, ilk gerçek PDF kazanır.
+      const candidates = new Map<string, Array<{ url: string; year: number }>>();
+      const cards = html.split(/<div class="card-header">/i).slice(1);
+      for (const card of cards) {
+        const headerEnd = card.indexOf('</div>');
+        if (headerEnd === -1) continue;
+        const name = decodeEntities(card.slice(0, headerEnd)).toLocaleUpperCase('tr');
+        if (!name || name.length < 3) continue;
+        const body = card.slice(headerEnd);
+        const linkRe = /href\s*=\s*["']?([^"'\s>]*kidr-\d+-(\d{4})\.pdf)/gi;
+        let match: RegExpExecArray | null;
+        const years: Array<{ url: string; year: number }> = [];
+        while ((match = linkRe.exec(body)) !== null) {
+          years.push({ url: new URL(match[1], YOKAK_URL).toString(), year: Number(match[2]) });
+        }
+        if (years.length === 0) continue;
+        years.sort((a, b) => b.year - a.year);
+        candidates.set(name, years);
       }
 
       found = candidates.size;
@@ -192,37 +284,36 @@ export class KidrReportsService {
       this.progress.phase = 'downloading';
       this.progress.total = found;
 
-      for (const [name, { url, year }] of candidates) {
+      for (const [name, years] of candidates) {
         this.progress.current += 1;
         try {
           const existing = await this.prisma.kidrReport.findUnique({
             where: { universityName: name },
           });
-          if (existing && existing.year >= year) continue;
+          for (const { url, year } of years) {
+            // Elimizdeki kadar yenisi varsa bu üniversite tamam.
+            if (existing && existing.year >= year) break;
 
-          await new Promise((r) => setTimeout(r, delayMs));
-          let pdfRes = await fetch(url);
-          if (!pdfRes.ok) {
-            // tek tekrar deneme
-            await new Promise((r) => setTimeout(r, delayMs * 2));
-            pdfRes = await fetch(url);
-            if (!pdfRes.ok) continue;
+            await new Promise((r) => setTimeout(r, delayMs));
+            const buffer = await this.downloadPdf(url);
+            if (!buffer) continue; // yayınlanmamış yıl → bir alt yılı dene
+
+            const { sections } = await this.parsePdf(buffer);
+            await this.upsertReport(name, year, sections);
+            imported += 1;
+            this.progress.imported = imported;
+            this.logger.log(`Rapor içe aktarıldı: ${name} (${year})`);
+            break;
           }
-          const buffer = Buffer.from(await pdfRes.arrayBuffer());
-          const { sections } = await this.parsePdf(buffer);
-          await this.upsertReport(name, year, sections);
-          imported += 1;
-          this.progress.imported = imported;
-          this.logger.log(`Rapor içe aktarıldı: ${name} (${year})`);
         } catch (e) {
-          this.logger.warn(`Rapor atlandı (${name}): ${e}`);
+          this.logger.warn(`Rapor atlandı (${name}): ${fetchErrorMessage(e)}`);
         }
       }
       this.progress.phase = 'done';
       return { found, imported };
     } catch (e) {
       this.progress.phase = 'failed';
-      this.progress.lastError = e instanceof Error ? e.message : String(e);
+      this.progress.lastError = fetchErrorMessage(e);
       throw e;
     } finally {
       this.scraping = false;

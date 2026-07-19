@@ -144,9 +144,11 @@ export function ReportsPanel({
         const detail = await fetchDetail(reports[i].id);
         if (cancelled) return;
         if (!detail) continue;
-        const section = detail.sections.find(
-          (s) => s.code === sectionCode || s.code.startsWith(`${sectionCode}.`),
-        );
+        // Tam/alt eşleşme yoksa ana harf bölümüne (A.1 → A) geri düş.
+        const section =
+          detail.sections.find(
+            (s) => s.code === sectionCode || s.code.startsWith(`${sectionCode}.`),
+          ) ?? detail.sections.find((s) => s.code === sectionCode[0]);
         if (section) {
           results.push({ name: detail.universityName, year: detail.year, section });
         }

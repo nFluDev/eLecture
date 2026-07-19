@@ -40,10 +40,13 @@ ENV NODE_ENV=production
 COPY --from=build /app /app
 
 # Kalıcı dizin varsayılanları (volume mount hedefleri)
+# NODE_EXTRA_CA_CERTS: mis.yokak.gov.tr TLS zincirinde ara sertifika eksik
+# gönderiyor (Sectigo DV R36); Node'un güven deposuna EK olarak yüklenir.
 ENV UPLOADS_DIR=/app/data/uploads \
     RECORDINGS_DIR=/app/data/recordings \
     TMP_DIR=/app/data/tmp \
-    WEB_DIST_DIR=/app/apps/web/dist
+    WEB_DIST_DIR=/app/apps/web/dist \
+    NODE_EXTRA_CA_CERTS=/app/apps/api/certs/yokak-ca-chain.pem
 
 RUN mkdir -p /app/data/uploads /app/data/recordings /app/data/tmp \
   && chmod +x /app/docker-entrypoint.sh
