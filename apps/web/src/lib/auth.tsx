@@ -16,6 +16,8 @@ interface AuthContextValue {
   login: (payload: LoginRequest) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  /** Adopts a session issued outside the login form (e.g. e-mail verify). */
+  adoptSession: (data: AuthTokensResponse) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -66,9 +68,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(await api<CurrentUser>('/auth/me'));
   }, []);
 
+  const adoptSession = useCallback((data: AuthTokensResponse) => {
+    setAccessToken(data.accessToken);
+    setUser(data.user);
+  }, []);
+
   const value = useMemo(
-    () => ({ user, initializing, login, logout, refreshUser }),
-    [user, initializing, login, logout, refreshUser],
+    () => ({ user, initializing, login, logout, refreshUser, adoptSession }),
+    [user, initializing, login, logout, refreshUser, adoptSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

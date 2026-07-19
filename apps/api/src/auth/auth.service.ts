@@ -10,7 +10,7 @@ import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
 import type { AuthTokensResponse, CurrentUser, MembershipRole } from '@akademiq/shared';
 import { config } from '../config/config';
-import { MailService } from '../mail/mail.service';
+import { MailDeliveryError, MailService } from '../mail/mail.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -101,7 +101,19 @@ export class AuthService {
       );
     }
 
-    await this.issueEmailToken(user.id, email, 'VERIFY_EMAIL');
+    try {
+      await this.issueEmailToken(user.id, email, 'VERIFY_EMAIL');
+    } catch (e) {
+      if (e instanceof MailDeliveryError) {
+        // Doğrulama maili gitmeyen hesap yarım kalmasın: kaydı geri al ki
+        // kullanıcı doğru adresle yeniden kayıt olabilsin.
+        await this.prisma.user.delete({ where: { id: user.id } }).catch(() => undefined);
+        throw new BadRequestException(
+          `Kayıt tamamlanamadı: ${e.reason} Adresinizi kontrol edip yeniden deneyin.`,
+        );
+      }
+      throw e;
+    }
     return {
       message: 'Kayıt alındı. E-posta adresinize gönderilen doğrulama bağlantısına tıklayın.',
     };
@@ -155,9 +167,14 @@ export class AuthService {
     }
   }
 
-  async verifyEmail(token: string): Promise<{ message: string }> {
+  /** Verifies the address and signs the user straight in (auto-login). */
+  async verifyEmail(
+    token: string,
+    meta: { userAgent?: string; ip?: string },
+  ): Promise<AuthTokensResponse & { refreshToken: string; message: string }> {
     const record = await this.prisma.emailToken.findUnique({
       where: { tokenHash: sha256(token) },
+      include: { user: true },
     });
     if (!record || record.kind !== 'VERIFY_EMAIL' || record.usedAt || record.expiresAt < new Date()) {
       throw new BadRequestException('Doğrulama bağlantısı geçersiz veya süresi dolmuş.');
@@ -172,7 +189,14 @@ export class AuthService {
         data: { emailVerifiedAt: new Date() },
       }),
     ]);
-    return { message: 'E-posta adresiniz doğrulandı. Giriş yapabilirsiniz.' };
+    const accessToken = await this.signAccessToken(record.user.id, record.user.email);
+    const refreshToken = await this.issueRefreshToken(record.user.id, meta);
+    return {
+      message: 'E-posta adresiniz doğrulandı. Oturumunuz açıldı.',
+      accessToken,
+      refreshToken,
+      user: await this.buildCurrentUser(record.user.id),
+    };
   }
 
   async resendVerification(email: string): Promise<{ message: string }> {
@@ -181,7 +205,12 @@ export class AuthService {
     });
     // Do not leak account existence.
     if (user && !user.emailVerifiedAt) {
-      await this.issueEmailToken(user.id, user.email, 'VERIFY_EMAIL');
+      try {
+        await this.issueEmailToken(user.id, user.email, 'VERIFY_EMAIL');
+      } catch (e) {
+        if (e instanceof MailDeliveryError) throw new BadRequestException(e.reason);
+        throw e;
+      }
     }
     return { message: 'Hesap mevcutsa doğrulama e-postası yeniden gönderildi.' };
   }
@@ -279,7 +308,12 @@ export class AuthService {
       where: { email: dto.email.trim().toLowerCase() },
     });
     if (user) {
-      await this.issueEmailToken(user.id, user.email, 'RESET_PASSWORD');
+      try {
+        await this.issueEmailToken(user.id, user.email, 'RESET_PASSWORD');
+      } catch (e) {
+        // Hesap varlığını sızdırmamak için sessiz geç; log MailService'te.
+        if (!(e instanceof MailDeliveryError)) throw e;
+      }
     }
     return { message: 'Hesap mevcutsa şifre sıfırlama e-postası gönderildi.' };
   }

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Suspense, lazy, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell } from './components/AppShell';
 import { ConfirmProvider } from './components/ui/Modal';
@@ -8,12 +8,18 @@ import { CallProvider } from './lib/call';
 import { DashboardProvider } from './lib/dashboard';
 import { ToastProvider } from './lib/toast';
 import { UniversityProvider } from './lib/university';
-import { BuilderPage } from './pages/builder/BuilderPage';
 import { CategoryPage } from './pages/CategoryPage';
 import { ComparisonPage } from './pages/ComparisonPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomePage } from './pages/HomePage';
-import { KidrPage } from './pages/kidr/KidrPage';
+
+// Ağır sayfalar (TipTap/Yjs ve builder) ayrı chunk'larda yüklenir.
+const KidrPage = lazy(() =>
+  import('./pages/kidr/KidrPage').then((m) => ({ default: m.KidrPage })),
+);
+const BuilderPage = lazy(() =>
+  import('./pages/builder/BuilderPage').then((m) => ({ default: m.BuilderPage })),
+);
 import { LoginPage } from './pages/LoginPage';
 import { ManagementPage } from './pages/management/ManagementPage';
 import { NotificationsPage } from './pages/NotificationsPage';
@@ -60,6 +66,7 @@ export function App() {
       <ConfirmProvider>
         <AuthProvider>
           <BrowserRouter>
+            <Suspense fallback={<FullScreenSpinner />}>
             <Routes>
               <Route
                 element={
@@ -99,6 +106,7 @@ export function App() {
               <Route path="/sifre-sifirla" element={<ResetPasswordPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </Suspense>
           </BrowserRouter>
         </AuthProvider>
       </ConfirmProvider>

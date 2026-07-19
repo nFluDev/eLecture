@@ -8,7 +8,7 @@ import {
 import { createHash, randomBytes } from 'crypto';
 import type { InvitationItem, MemberItem, MembershipRole } from '@akademiq/shared';
 import { config } from '../config/config';
-import { MailService } from '../mail/mail.service';
+import { MailDeliveryError, MailService } from '../mail/mail.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UniversityContext } from '../tenancy/university-context.guard';
@@ -87,7 +87,7 @@ export class MembersService {
       throw new ConflictException('Bu e-posta için bekleyen bir davet zaten var.');
     }
     const token = randomBytes(32).toString('hex');
-    await this.prisma.invitation.create({
+    const invitation = await this.prisma.invitation.create({
       data: {
         email: normalized,
         universityId: ctx.universityId,
@@ -98,12 +98,19 @@ export class MembersService {
       },
     });
     const url = `${config.appUrl}/kayit?davet=${token}`;
-    await this.mail.send({
-      to: normalized,
-      subject: `${config.appName} — ${university.name} daveti`,
-      html: `<p>${university.name} sizi ${config.appName} platformuna davet ediyor.</p><p><a href="${url}">Kayıt olmak için tıklayın</a></p>`,
-      text: `${university.name} sizi ${config.appName} platformuna davet ediyor. Kayıt: ${url}`,
-    });
+    try {
+      await this.mail.send({
+        to: normalized,
+        subject: `${config.appName} — ${university.name} daveti`,
+        html: `<p>${university.name} sizi ${config.appName} platformuna davet ediyor.</p><p><a href="${url}">Kayıt olmak için tıklayın</a></p>`,
+        text: `${university.name} sizi ${config.appName} platformuna davet ediyor. Kayıt: ${url}`,
+      });
+    } catch (e) {
+      // Maili gitmeyen davet asılı kalmasın.
+      await this.prisma.invitation.delete({ where: { id: invitation.id } }).catch(() => undefined);
+      if (e instanceof MailDeliveryError) throw new BadRequestException(e.reason);
+      throw e;
+    }
     return { message: 'Davet e-postası gönderildi.' };
   }
 
@@ -249,11 +256,12 @@ export class MembersService {
       }),
     ]);
     // Inform the OLD address so the account owner notices a hostile change.
+    // Eski adres ölü olsa bile değişiklik tamamlanmıştır; hatayı yutuyoruz.
     await this.mail.send({
       to: target.email,
       subject: `${config.appName} — Hesap e-postanız değiştirildi`,
       html: `<p>Hesabınızın e-posta adresi bir üniversite yöneticisi tarafından <b>${normalized}</b> olarak güncellendi. Bu işlemi siz talep etmediyseniz kurumunuzla iletişime geçin.</p>`,
       text: `Hesabınızın e-posta adresi ${normalized} olarak güncellendi. Bu işlemi siz talep etmediyseniz kurumunuzla iletişime geçin.`,
-    });
+    }).catch(() => undefined);
   }
 }

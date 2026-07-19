@@ -42,7 +42,49 @@ export function attachRtcServer(server: Server, prisma: PrismaService): void {
   const peers = new Map<string, Peer>();
   /** roomId → Set<connectionId> */
   const rooms = new Map<string, Set<string>>();
+  /** roomId → call_logs.id — arama geçmişi kalıcılığı (§8). */
+  const roomCalls = new Map<string, string>();
   let nextConnId = 1;
+
+  async function ensureCallLog(room: string, kind = 'AUDIO'): Promise<string | null> {
+    const existing = roomCalls.get(room);
+    if (existing) return existing;
+    try {
+      const call = await prisma.callLog.create({ data: { kind } });
+      roomCalls.set(room, call.id);
+      return call.id;
+    } catch (e) {
+      logger.warn(`CallLog oluşturulamadı: ${e}`);
+      return null;
+    }
+  }
+
+  async function finishCallLog(room: string): Promise<void> {
+    const callId = roomCalls.get(room);
+    if (!callId) return;
+    roomCalls.delete(room);
+    try {
+      const call = await prisma.callLog.update({
+        where: { id: callId },
+        data: { endedAt: new Date() },
+        include: { participants: true },
+      });
+      const durationSec = Math.round((call.endedAt!.getTime() - call.startedAt.getTime()) / 1000);
+      const minutes = Math.floor(durationSec / 60);
+      const userIds = [...new Set(call.participants.map((p) => p.userId))];
+      await prisma.notification.createMany({
+        data: userIds.map((userId) => ({
+          userId,
+          type: 'CALL_ENDED',
+          title: 'Görüşme sona erdi',
+          body: `Süre: ${minutes} dk ${durationSec % 60} sn · ${userIds.length} katılımcı`,
+          data: { callId, durationSec } as never,
+        })),
+      });
+    } catch (e) {
+      logger.warn(`CallLog kapatılamadı: ${e}`);
+    }
+  }
 
   function send(ws: WebSocket, message: Record<string, unknown>): void {
     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
@@ -66,9 +108,23 @@ export function attachRtcServer(server: Server, prisma: PrismaService): void {
     const ids = rooms.get(room);
     if (!ids) return;
     ids.delete(connId);
-    if (ids.size === 0) rooms.delete(room);
     const peer = peers.get(connId);
     peer?.rooms.delete(room);
+    if (peer) {
+      const callId = roomCalls.get(room);
+      if (callId) {
+        prisma.callLogParticipant
+          .updateMany({
+            where: { callId, userId: peer.userId, leftAt: null },
+            data: { leftAt: new Date() },
+          })
+          .catch(() => undefined);
+      }
+    }
+    if (ids.size === 0) {
+      rooms.delete(room);
+      void finishCallLog(room);
+    }
     broadcastRoom(room, { type: 'peer-left', room, connId });
   }
 
@@ -131,6 +187,12 @@ export function attachRtcServer(server: Server, prisma: PrismaService): void {
             ids.add(connId);
             rooms.set(message.room, ids);
             peer.rooms.add(message.room);
+            const callId = await ensureCallLog(message.room);
+            if (callId) {
+              await prisma.callLogParticipant
+                .create({ data: { callId, userId } })
+                .catch(() => undefined);
+            }
             broadcastRoom(
               message.room,
               { type: 'peer-joined', room: message.room, connId, userId, name },

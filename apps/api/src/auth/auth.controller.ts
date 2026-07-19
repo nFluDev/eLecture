@@ -51,8 +51,17 @@ export class AuthController {
   @Throttle(AUTH_THROTTLE)
   @Post('verify-email')
   @HttpCode(200)
-  verifyEmail(@Body() dto: VerifyEmailDto) {
-    return this.auth.verifyEmail(dto.token);
+  async verifyEmail(
+    @Body() dto: VerifyEmailDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { refreshToken, ...result } = await this.auth.verifyEmail(dto.token, {
+      userAgent: req.headers['user-agent'],
+      ip: req.ip,
+    });
+    this.setRefreshCookie(res, refreshToken);
+    return result;
   }
 
   @Throttle(AUTH_THROTTLE)

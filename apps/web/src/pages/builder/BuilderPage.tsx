@@ -125,9 +125,25 @@ export function BuilderPage() {
     load();
   }
 
-  async function onLayoutChange(cardId: string, layout: CardLayout) {
-    await api(`/templates/cards/${cardId}`, { method: 'PATCH', body: { layout } });
-    load();
+  function onLayoutChange(cardId: string, layout: CardLayout) {
+    // Optimistik: önce yerelde uygula (snap-back/lag olmasın), sonra kaydet.
+    setTemplate((prev) =>
+      prev
+        ? {
+            ...prev,
+            categories: prev.categories.map((c) => ({
+              ...c,
+              cards: c.cards.map((card) =>
+                card.id === cardId ? { ...card, layout } : card,
+              ),
+            })),
+          }
+        : prev,
+    );
+    api(`/templates/cards/${cardId}`, { method: 'PATCH', body: { layout } }).catch(() => {
+      toast('error', 'Yerleşim kaydedilemedi; sayfa yenileniyor.');
+      load();
+    });
   }
 
   async function onDeleteCard(card: DashboardCardItem) {

@@ -305,6 +305,30 @@ export class ImportService {
     return matches ? matches[matches.length - 1] : null;
   }
 
+  /**
+   * Cell → TEXT dönüşümü. Excel tarihleri ham seri numarası (ör. 45236)
+   * olarak gelebiliyor; tarih benzeri kolonlarda makul aralıktaki seriler
+   * okunabilir Türkçe tarihe çevrilir. Date nesneleri de aynı biçime iner.
+   */
+  private cellToText(columnIdent: string, value: unknown): string {
+    if (value === null || value === undefined) return '';
+    if (value instanceof Date) {
+      return value.toLocaleDateString('tr-TR');
+    }
+    if (
+      typeof value === 'number' &&
+      Number.isFinite(value) &&
+      /tarih|date/.test(columnIdent) &&
+      value > 15000 &&
+      value < 80000
+    ) {
+      // Excel epoch: 1899-12-30 (gün 25569 = 1970-01-01)
+      const date = new Date(Math.round((value - 25569) * 86400 * 1000));
+      return date.toLocaleDateString('tr-TR');
+    }
+    return String(value);
+  }
+
   private async writeToUniversityDb(
     universityId: string,
     file: ExtractedFile,
@@ -360,9 +384,9 @@ export class ImportService {
       const values: string[] = [];
       const params: string[] = [];
       chunk.forEach((row, r) => {
-        const placeholders = [...columnMap.keys()].map((key, c) => {
+        const placeholders = [...columnMap.entries()].map(([key, ident], c) => {
           const value = key === '__year__' ? year : row[key];
-          params.push(value === null || value === undefined ? '' : String(value));
+          params.push(this.cellToText(ident, value));
           return `$${r * columnMap.size + c + 1}`;
         });
         values.push(`(${placeholders.join(', ')})`);

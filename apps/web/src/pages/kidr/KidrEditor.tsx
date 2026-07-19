@@ -100,6 +100,7 @@ export function KidrEditor({ docId, onBack }: { docId: string; onBack: () => voi
   >(null);
   const [command, setCommand] = useState('');
   const [connected, setConnected] = useState(false);
+  const [reportsOpen, setReportsOpen] = useState(false);
   const [blame, setBlame] = useState<Array<{ top: number; name: string }>>([]);
   const universityId = localStorage.getItem('akademiq-active-university');
   const editorWrapRef = useRef<HTMLDivElement>(null);
@@ -390,20 +391,27 @@ export function KidrEditor({ docId, onBack }: { docId: string; onBack: () => voi
 
   return (
     <div className="flex min-h-full flex-col">
-      {/* Üst çubuk */}
+      {/* Üst çubuk — Şablonu Çek solda, Raporları Listele sağda (kullanıcı isteği) */}
       <div className="flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2.5">
         <div className="flex items-center gap-2">
           <button type="button" className="btn-ghost !px-3 !py-1.5 text-xs" onClick={onBack}>
-            ← Raporlar
+            ←
           </button>
           <span
             className={`h-2 w-2 rounded-full ${connected ? 'bg-success' : 'bg-danger'}`}
             title={connected ? 'Bağlı — gerçek zamanlı' : 'Bağlantı bekleniyor'}
           />
-        </div>
-        <div className="flex gap-2">
           <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={pullTemplate}>
             📋 Şablonu Çek
+          </button>
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className={`btn-ghost !py-1.5 text-xs ${reportsOpen ? '!text-primary' : ''}`}
+            onClick={() => setReportsOpen((o) => !o)}
+          >
+            🗂 Raporları Listele
           </button>
           <button
             type="button"
@@ -445,6 +453,8 @@ export function KidrEditor({ docId, onBack }: { docId: string; onBack: () => voi
 
         {/* Diğer üniversite raporları paneli (§7.3) */}
         <ReportsPanel
+          open={reportsOpen}
+          onClose={() => setReportsOpen(false)}
           getCurrentSection={() => (editor ? currentSectionCode(editor) : null)}
         />
       </div>

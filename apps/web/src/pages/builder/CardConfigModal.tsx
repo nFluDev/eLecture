@@ -12,7 +12,19 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { useToast } from '../../lib/toast';
+import { CardRenderer } from '../../components/cards/CardRenderer';
 import { Modal } from '../../components/ui/Modal';
+
+/** Örnek satırlara bakarak bir kolonun sayısal olup olmadığını kestirir. */
+function looksNumeric(rows: Record<string, unknown>[], column: string): boolean {
+  const samples = rows.map((r) => r[column]).filter((v) => v !== null && v !== '' && v !== undefined);
+  if (samples.length === 0) return false;
+  return samples.every((v) => Number.isFinite(Number(String(v).replace(',', '.'))));
+}
+
+function FieldHint({ children }: { children: React.ReactNode }) {
+  return <p className="mt-1 text-[10px] leading-relaxed text-text-muted">{children}</p>;
+}
 
 const AGG_LABELS: Record<QueryAgg | 'none', string> = {
   none: 'Ham değer',
@@ -120,6 +132,36 @@ export function CardConfigModal({
       .then(setPreview)
       .catch(() => setPreview(null));
   }, [table]);
+
+  // Akıllı varsayılanlar: tablo seçilir seçilmez mantıklı kolonları öner —
+  // "aptal birinin bile anlayacağı" akış için kullanıcı çoğu zaman yalnızca
+  // tablo seçip Kaydet'e basar.
+  useEffect(() => {
+    if (initial?.queryDef || columns.length === 0 || !preview) return;
+    const rows = preview.rows;
+    const yearGuess =
+      columns.find((c) => c === 'year') ?? columns.find((c) => /yil|year/.test(c)) ?? '';
+    const numericCols = columns.filter((c) => c !== yearGuess && looksNumeric(rows, c));
+    const textCols = columns.filter((c) => c !== yearGuess && !looksNumeric(rows, c));
+
+    if (cardType.startsWith('COMPARE') && !yearColumn && yearGuess) setYearColumn(yearGuess);
+    if (cardType === 'COMPARE_DELTA' && !categoryColumn && textCols[0]) {
+      setCategoryColumn(textCols[0]);
+    }
+    if (cardType === 'CHART' && !labelColumn && textCols[0]) setLabelColumn(textCols[0]);
+    if (cardType !== 'TABLE' && cardType !== 'HOME_WELCOME' && !valueColumn) {
+      if (numericCols[0]) setValueColumn(numericCols[0]);
+      else if (columns[0]) {
+        // Sayısal kolon yoksa satır saymak en anlamlı varsayılan.
+        setValueColumn(columns[0]);
+        setAgg('count');
+      }
+    }
+    if (cardType === 'TABLE' && tableColumns.length === 0) {
+      setTableColumns(columns.slice(0, 8));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [columns, preview]);
 
   const queryDef = useMemo<QueryDef | null>(() => {
     if (!needsTable || !table) return null;
@@ -288,19 +330,42 @@ export function CardConfigModal({
             {table ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {cardType === 'CHART' ? (
-                  <ColumnSelect label="Etiket kolonu (X ekseni)" value={labelColumn} onChange={setLabelColumn} />
+                  <div>
+                    <ColumnSelect label="Etiket kolonu (X ekseni)" value={labelColumn} onChange={setLabelColumn} />
+                    <FieldHint>
+                      Grafiğin altında yazacak isimler — örn. birim adı, eğitim adı.
+                    </FieldHint>
+                  </div>
                 ) : null}
                 {cardType.startsWith('COMPARE') ? (
-                  <ColumnSelect label="Yıl kolonu" value={yearColumn} onChange={setYearColumn} />
+                  <div>
+                    <ColumnSelect label="Yıl kolonu" value={yearColumn} onChange={setYearColumn} />
+                    <FieldHint>
+                      Karşılaştırma hangi yıl bilgisine göre yapılacak? Import sırasında
+                      eklenen <code>year</code> kolonu genellikle doğru seçimdir.
+                    </FieldHint>
+                  </div>
                 ) : null}
                 {cardType === 'COMPARE_DELTA' ? (
-                  <ColumnSelect label="Kategori kolonu" value={categoryColumn} onChange={setCategoryColumn} />
+                  <div>
+                    <ColumnSelect label="Kategori kolonu" value={categoryColumn} onChange={setCategoryColumn} />
+                    <FieldHint>
+                      Tablonun satırları — örn. birim, bölüm veya eğitim adı. Her satır
+                      için iki yılın farkı gösterilir.
+                    </FieldHint>
+                  </div>
                 ) : null}
                 {cardType !== 'TABLE' ? (
                   <>
-                    <ColumnSelect label="Değer kolonu" value={valueColumn} onChange={setValueColumn} />
                     <div>
-                      <label className="mb-1.5 block text-xs font-medium">Agregasyon</label>
+                      <ColumnSelect label="Değer kolonu" value={valueColumn} onChange={setValueColumn} />
+                      <FieldHint>
+                        Hesaplanacak sayının bulunduğu kolon. Sayısal görünen kolonlar
+                        otomatik önerilir.
+                      </FieldHint>
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium">Hesaplama</label>
                       <select
                         className="field"
                         value={agg}
@@ -312,6 +377,10 @@ export function CardConfigModal({
                           </option>
                         ))}
                       </select>
+                      <FieldHint>
+                        &quot;Toplam&quot; değerleri toplar, &quot;Adet&quot; satır sayar,
+                        &quot;Ortalama&quot; ortalamasını alır.
+                      </FieldHint>
                     </div>
                   </>
                 ) : null}
@@ -364,6 +433,42 @@ export function CardConfigModal({
             ) : null}
           </>
         )}
+
+        {/* Canlı önizleme: kart, kaydetmeden önce GERÇEK veriyle görünür */}
+        {needsTable ? (
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="text-xs font-medium">Canlı Önizleme</span>
+              {queryDef ? (
+                <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-medium text-success">
+                  ● canlı veri
+                </span>
+              ) : null}
+            </div>
+            {queryDef ? (
+              <div className="h-60 overflow-hidden rounded-xl border border-dashed border-border">
+                <CardRenderer
+                  // key: bağlama değişince önizleme sorgusu yeniden çalışır
+                  key={JSON.stringify(queryDef) + mode}
+                  card={{
+                    id: '__preview__',
+                    type: cardType,
+                    title: title || 'Önizleme',
+                    queryDef,
+                    layout: { x: 0, y: 0, w: 12, h: 8 },
+                    options: cardType === 'CHART' ? { mode } : {},
+                    order: 0,
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-text-muted">
+                Yukarıdaki alanları tamamlayın; kartın gerçek veriyle önizlemesi burada
+                belirecek.
+              </div>
+            )}
+          </div>
+        ) : null}
 
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" className="btn-ghost" onClick={onClose}>

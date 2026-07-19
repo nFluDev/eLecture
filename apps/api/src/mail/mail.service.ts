@@ -9,6 +9,14 @@ export interface MailPayload {
   text?: string;
 }
 
+/** Thrown when the SMTP server rejects/fails a delivery — callers turn this
+ * into a friendly 400 instead of a generic 500. */
+export class MailDeliveryError extends Error {
+  constructor(public readonly reason: string) {
+    super(`Mail gönderilemedi: ${reason}`);
+  }
+}
+
 /**
  * SMTP mailer with a development fallback: when SMTP_HOST is empty,
  * mails are not sent — their content (including action links) is logged
@@ -42,13 +50,23 @@ export class MailService {
       );
       return;
     }
-    await this.transporter.sendMail({
-      from: config.smtp.from,
-      to: payload.to,
-      subject: payload.subject,
-      html: payload.html,
-      text: payload.text,
-    });
+    try {
+      await this.transporter.sendMail({
+        from: config.smtp.from,
+        to: payload.to,
+        subject: payload.subject,
+        html: payload.html,
+        text: payload.text,
+      });
+    } catch (e) {
+      const raw = e instanceof Error ? e.message : String(e);
+      this.logger.error(`SMTP gönderim hatası (${payload.to}): ${raw}`);
+      // 5xx envelope hataları tipik olarak geçersiz alıcı adresidir.
+      const friendly = /55\d|rejected|not found|no such user/i.test(raw)
+        ? 'E-posta adresi geçersiz görünüyor veya posta sunucusu adresi reddetti.'
+        : 'E-posta sunucusuna ulaşılamadı. Lütfen daha sonra tekrar deneyin.';
+      throw new MailDeliveryError(friendly);
+    }
   }
 
   private layout(title: string, bodyHtml: string): string {

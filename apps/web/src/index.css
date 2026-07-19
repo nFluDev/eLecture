@@ -2,33 +2,35 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Kurumsal palet — açık/koyu tema tokenları */
+/* Kurumsal palet — canlı ama göz yormayan açık/koyu tema tokenları.
+   İlke: nötr yüzeyler sakin kalır, etkileşimli öğeler doygun ve net;
+   soluk-gri hissi yok, cyberpunk kontrastı da yok. */
 :root {
-  --color-bg: #f5f7fa;
+  --color-bg: #f2f5fa;
   --color-surface: #ffffff;
-  --color-surface-2: #eef2f7;
-  --color-border: #dde3ec;
-  --color-text: #101828;
-  --color-text-muted: #5b6779;
-  --color-primary: #1d4ed8;
-  --color-primary-hover: #1e40af;
-  --color-primary-soft: #e8efff;
-  --color-danger: #b42318;
-  --color-success: #067647;
+  --color-surface-2: #e9eef6;
+  --color-border: #cfd9e8;
+  --color-text: #0f1b2d;
+  --color-text-muted: #46586f;
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-primary-soft: #dbe7ff;
+  --color-danger: #dc2626;
+  --color-success: #059669;
 }
 
 .dark {
-  --color-bg: #0d1420;
-  --color-surface: #141d2e;
-  --color-surface-2: #1b2739;
-  --color-border: #253349;
-  --color-text: #e7ecf4;
-  --color-text-muted: #94a3b8;
-  --color-primary: #4f7df7;
-  --color-primary-hover: #6b93ff;
-  --color-primary-soft: #1a2a4d;
-  --color-danger: #f97066;
-  --color-success: #47cd89;
+  --color-bg: #0b1322;
+  --color-surface: #121d31;
+  --color-surface-2: #1a2740;
+  --color-border: #2c3d5c;
+  --color-text: #ecf2fa;
+  --color-text-muted: #a8b8cf;
+  --color-primary: #5b8dff;
+  --color-primary-hover: #7ba4ff;
+  --color-primary-soft: #1d2f56;
+  --color-danger: #f87171;
+  --color-success: #34d399;
 }
 
 @theme inline {
