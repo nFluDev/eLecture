@@ -222,6 +222,39 @@ export class UniDbService implements OnModuleDestroy {
     return result.rows.map((r) => r.column_name).filter((c) => IDENT_RE.test(c));
   }
 
+  /** Test/temizlik: tek tabloyu düşürür (yalnızca admin, audit'li). */
+  async dropTable(universityId: string, actorId: string, table: string): Promise<void> {
+    await this.assertTableExists(universityId, table);
+    const pool = await this.getPool(universityId);
+    await pool.query(`DROP TABLE IF EXISTS ${quoteIdent(table)} CASCADE`);
+    await this.prisma.auditLog.create({
+      data: {
+        universityId,
+        userId: actorId,
+        action: 'UNI_DB_TABLE_DROPPED',
+        details: { table },
+      },
+    });
+  }
+
+  /** Test/temizlik: public şemadaki TÜM tabloları düşürür (yalnızca admin). */
+  async wipeAllTables(universityId: string, actorId: string): Promise<number> {
+    const tables = await this.listTables(universityId);
+    const pool = await this.getPool(universityId);
+    for (const table of tables) {
+      await pool.query(`DROP TABLE IF EXISTS ${quoteIdent(table.name)} CASCADE`);
+    }
+    await this.prisma.auditLog.create({
+      data: {
+        universityId,
+        userId: actorId,
+        action: 'UNI_DB_WIPED',
+        details: { droppedTables: tables.map((t) => t.name) },
+      },
+    });
+    return tables.length;
+  }
+
   async getTablePage(
     universityId: string,
     table: string,

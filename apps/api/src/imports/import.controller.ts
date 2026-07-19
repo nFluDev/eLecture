@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Get,
   NotFoundException,
@@ -37,9 +38,16 @@ export class ImportController {
     @UniContext() ctx: UniversityContext,
     @AuthUser() user: AccessTokenPayload,
     @UploadedFile() file: Express.Multer.File | undefined,
+    @Body() body: { year?: string },
   ) {
     if (!file) throw new BadRequestException('Dosya eksik.');
-    return this.imports.startImport(ctx.universityId, user.sub, file.originalname, file.buffer);
+    return this.imports.startImport(
+      ctx.universityId,
+      user.sub,
+      file.originalname,
+      file.buffer,
+      body?.year,
+    );
   }
 
   @Get()

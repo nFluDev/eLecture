@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -71,5 +72,26 @@ export class UniDbController {
   @Get('tables/:name/columns')
   columns(@UniContext() ctx: UniversityContext, @Param('name') name: string) {
     return this.uniDb.listColumns(ctx.universityId, name);
+  }
+
+  /** Test amaçlı temizlik uçları — yalnızca admin (project.md ek istek). */
+  @Roles('ADMIN')
+  @Delete('tables/:name')
+  @HttpCode(200)
+  async dropTable(
+    @UniContext() ctx: UniversityContext,
+    @AuthUser() user: AccessTokenPayload,
+    @Param('name') name: string,
+  ) {
+    await this.uniDb.dropTable(ctx.universityId, user.sub, name);
+    return { message: `"${name}" tablosu silindi.` };
+  }
+
+  @Roles('ADMIN')
+  @Post('wipe')
+  @HttpCode(200)
+  async wipe(@UniContext() ctx: UniversityContext, @AuthUser() user: AccessTokenPayload) {
+    const dropped = await this.uniDb.wipeAllTables(ctx.universityId, user.sub);
+    return { message: `${dropped} tablo silindi. Veritabanı temiz.` };
   }
 }

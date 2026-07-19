@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import AdmZip from 'adm-zip';
 import { excelToJson } from 'excel-to-json-converter';
 import { createExtractorFromData } from 'node-unrar-js';
+import * as XLSX from 'xlsx';
 import type { ImportBatchItem, ImportFileResult } from '@akademiq/shared';
 import { config } from '../config/config';
 import { PrismaService } from '../prisma/prisma.service';
@@ -52,10 +53,15 @@ export class ImportService {
     userId: string,
     fileName: string,
     buffer: Buffer,
+    /** Optional explicit year: applied to every file, overrides path detection. */
+    year?: string,
   ): Promise<{ batchId: string }> {
     const lower = fileName.toLowerCase();
     if (!/\.(zip|rar|xlsx|xls)$/.test(lower)) {
       throw new BadRequestException('Yalnızca ZIP, RAR veya Excel dosyaları yüklenebilir.');
+    }
+    if (year !== undefined && year !== '' && !/^(19|20)\d{2}$/.test(year)) {
+      throw new BadRequestException('Yıl 1900-2099 aralığında olmalıdır.');
     }
     // Fail fast when no university DB is configured.
     await this.uniDb.getPool(universityId);
@@ -65,7 +71,7 @@ export class ImportService {
     });
     // Fire-and-forget: progress is tracked on the batch record and polled by
     // the UI (project.md §5).
-    void this.process(batch.id, universityId, fileName, buffer).catch(async (e) => {
+    void this.process(batch.id, universityId, fileName, buffer, year || undefined).catch(async (e) => {
       this.logger.error(`Import ${batch.id} beklenmeyen hata: ${e}`);
       await this.prisma.importBatch.update({
         where: { id: batch.id },
@@ -84,6 +90,7 @@ export class ImportService {
     universityId: string,
     fileName: string,
     buffer: Buffer,
+    batchYear?: string,
   ): Promise<void> {
     await this.prisma.importBatch.update({
       where: { id: batchId },
@@ -130,9 +137,13 @@ export class ImportService {
     for (let i = 0; i < excels.length; i++) {
       const file = excels[i];
       try {
-        const rows = excelToJson(file.buffer, { dedupe: true });
+        const rows = this.convertExcel(file);
         if (rows.length === 0) {
-          files[i] = { ...files[i], status: 'SKIPPED', error: 'Veri satırı yok.' };
+          files[i] = {
+            ...files[i],
+            status: 'SKIPPED',
+            error: 'Hiçbir sayfada veri satırı bulunamadı.',
+          };
           await this.updateBatch(batchId, 'WRITING', files, totalRows);
           continue;
         }
@@ -143,14 +154,13 @@ export class ImportService {
           usedTables,
           files,
           i,
+          batchYear,
         );
         totalRows += written;
       } catch (e) {
-        files[i] = {
-          ...files[i],
-          status: 'FAILED',
-          error: e instanceof Error ? e.message : 'Dönüştürme hatası',
-        };
+        const message = e instanceof Error ? e.message : 'Dönüştürme hatası';
+        this.logger.warn(`Import dosya hatası (${file.path}): ${message}`);
+        files[i] = { ...files[i], status: 'FAILED', error: message };
       }
       await this.updateBatch(batchId, 'WRITING', files, totalRows);
     }
@@ -178,6 +188,45 @@ export class ImportService {
       where: { id: batchId },
       data: { status, files: files as never, totalRows },
     });
+  }
+
+  /**
+   * Robust conversion: real-world university Excels often have banded/colored
+   * data rows (dropped by sample-row cleaning) or a cover sheet as the first
+   * sheet. We walk the sheets in order and per sheet try the strict options
+   * first, then with sample-row cleaning off — the first non-empty result
+   * wins. All conversion still goes through excelToJson (project.md §20);
+   * only its documented options are varied.
+   */
+  private convertExcel(file: ExtractedFile): Array<Record<string, unknown>> {
+    let sheetNames: string[] = [];
+    try {
+      sheetNames = XLSX.read(file.buffer, { bookSheets: true }).SheetNames ?? [];
+    } catch {
+      // okunamayan çalışma kitabı → tek deneme, hata excelToJson'dan gelsin
+    }
+    const sheets: Array<string | number> = sheetNames.length > 0 ? sheetNames : [0];
+    let lastError: Error | null = null;
+
+    for (const sheet of sheets) {
+      for (const skipSampleRows of [true, false]) {
+        try {
+          const rows = excelToJson(file.buffer, { sheet, dedupe: true, skipSampleRows });
+          if (rows.length > 0) {
+            if (sheet !== sheets[0] || !skipSampleRows) {
+              this.logger.log(
+                `Import fallback kullanıldı (${file.path}): sayfa="${sheet}", skipSampleRows=${skipSampleRows}`,
+              );
+            }
+            return rows;
+          }
+        } catch (e) {
+          lastError = e instanceof Error ? e : new Error(String(e));
+        }
+      }
+    }
+    if (lastError) throw lastError;
+    return [];
   }
 
   // ----- Extraction -----
@@ -263,6 +312,7 @@ export class ImportService {
     usedTables: Set<string>,
     files: ImportFileResult[],
     index: number,
+    batchYear?: string,
   ): Promise<number> {
     if (rows.length > Number(process.env.IMPORT_MAX_ROWS ?? 200000)) {
       files[index] = { ...files[index], status: 'FAILED', error: 'Satır limiti aşıldı.' };
@@ -286,7 +336,8 @@ export class ImportService {
       columnMap.set(key, ident);
     });
 
-    const year = this.extractYear(file.path);
+    // Kullanıcının seçtiği yıl önceliklidir; yoksa dosya/klasör adından çıkarılır.
+    const year = batchYear ?? this.extractYear(file.path);
     const hasYearColumn = [...columnMap.values()].includes('year');
     if (year && !hasYearColumn) {
       columnMap.set('__year__', 'year');

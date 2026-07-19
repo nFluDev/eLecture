@@ -2,10 +2,14 @@ import type { DbTableInfo, DbTablePage, UniversityDbStatus } from '@akademiq/sha
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiRequestError, api } from '../../lib/api';
 import { useToast } from '../../lib/toast';
-import { Modal } from '../../components/ui/Modal';
+import { useUniversity } from '../../lib/university';
+import { Modal, useConfirm } from '../../components/ui/Modal';
 
 export function DatabaseTab() {
   const { toast } = useToast();
+  const { role } = useUniversity();
+  const confirm = useConfirm();
+  const isAdmin = role === 'ADMIN';
   const [status, setStatus] = useState<UniversityDbStatus | null>(null);
   const [url, setUrl] = useState('');
   const [saving, setSaving] = useState(false);
@@ -94,6 +98,43 @@ export function DatabaseTab() {
 
   const totalPages = tablePage ? Math.max(1, Math.ceil(tablePage.total / tablePage.pageSize)) : 1;
 
+  async function dropTable(name: string) {
+    const ok = await confirm({
+      title: 'Tabloyu sil',
+      message: `"${name}" tablosu üniversite veritabanından kalıcı olarak silinecek. Bu tabloya bağlı şablon kartları "yeniden bağlayın" durumuna düşer.`,
+      confirmLabel: 'Tabloyu Sil',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      const res = await api<{ message: string }>(`/university-db/tables/${name}`, {
+        method: 'DELETE',
+      });
+      toast('success', res.message);
+      loadTables();
+    } catch (e) {
+      toast('error', e instanceof ApiRequestError ? e.message : 'Tablo silinemedi.');
+    }
+  }
+
+  async function wipeAll() {
+    const ok = await confirm({
+      title: 'Tüm veritabanını temizle',
+      message:
+        'Üniversite veritabanındaki TÜM tablolar kalıcı olarak silinecek. Bu işlem geri alınamaz ve test amaçlıdır. Devam edilsin mi?',
+      confirmLabel: 'Hepsini Sil',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      const res = await api<{ message: string }>('/university-db/wipe', { method: 'POST' });
+      toast('success', res.message);
+      loadTables();
+    } catch (e) {
+      toast('error', e instanceof ApiRequestError ? e.message : 'Temizleme başarısız.');
+    }
+  }
+
   return (
     <div className="mt-4 space-y-4">
       {/* Bağlantı yapılandırması */}
@@ -151,16 +192,28 @@ export function DatabaseTab() {
 
       {/* Tablo görüntüleme */}
       <section className="rounded-xl border border-border bg-surface p-5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">Veritabanı Tabloları</h2>
-          <button
-            type="button"
-            className="btn-ghost !py-2 text-xs"
-            onClick={loadTables}
-            disabled={tablesLoading || !status?.configured}
-          >
-            {tablesLoading ? 'Yükleniyor…' : tables ? 'Yenile' : 'Tabloları Getir'}
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="btn-ghost !py-2 text-xs"
+              onClick={loadTables}
+              disabled={tablesLoading || !status?.configured}
+            >
+              {tablesLoading ? 'Yükleniyor…' : tables ? 'Yenile' : 'Tabloları Getir'}
+            </button>
+            {isAdmin && tables && tables.length > 0 ? (
+              <button
+                type="button"
+                className="btn-ghost !py-2 text-xs !text-danger"
+                onClick={wipeAll}
+                title="Test için: tüm tabloları sil"
+              >
+                🗑 Tümünü Temizle
+              </button>
+            ) : null}
+          </div>
         </div>
         {tables === null ? (
           <p className="mt-3 text-xs text-text-muted">
@@ -173,7 +226,7 @@ export function DatabaseTab() {
         ) : (
           <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {tables.map((t) => (
-              <li key={t.name}>
+              <li key={t.name} className="group relative">
                 <button
                   type="button"
                   onClick={() => setOpenTable(t.name)}
@@ -184,6 +237,17 @@ export function DatabaseTab() {
                     {t.rowCount.toLocaleString('tr-TR')} satır
                   </span>
                 </button>
+                {isAdmin ? (
+                  <button
+                    type="button"
+                    className="absolute -right-1.5 -top-1.5 hidden h-5 w-5 items-center justify-center rounded-full border border-border bg-surface text-[9px] text-text-muted shadow transition-colors hover:border-danger hover:bg-danger hover:text-white group-hover:flex"
+                    title="Tabloyu sil"
+                    aria-label={`${t.name} tablosunu sil`}
+                    onClick={() => dropTable(t.name)}
+                  >
+                    ✕
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>

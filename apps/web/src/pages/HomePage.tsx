@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { CardGrid } from '../components/cards/CardGrid';
 import { useAuth } from '../lib/auth';
 import { useDashboard } from '../lib/dashboard';
@@ -16,11 +15,9 @@ export function HomePage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
-      >
+      {/* Sayfa giriş animasyonu AppShell'deki geçişten gelir; burada ikinci
+          bir animasyon çift yüklenme hissi yaratıyordu. */}
+      <div>
         <h1 className="text-2xl font-semibold tracking-tight">
           Hoş geldiniz, {user?.firstName}
         </h1>
@@ -60,7 +57,7 @@ export function HomePage() {
             </p>
           </div>
         ) : null}
-      </motion.div>
+      </div>
     </div>
   );
 }

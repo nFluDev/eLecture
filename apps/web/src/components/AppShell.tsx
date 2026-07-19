@@ -1,7 +1,7 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, NavLink, useLocation, useNavigate, useOutlet } from 'react-router';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useDashboard } from '../lib/dashboard';
@@ -78,6 +78,17 @@ function UniversitySwitcher() {
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   );
+}
+
+/**
+ * Freezes the outlet of the moment it mounted. Without this, the EXITING page
+ * re-renders with the NEW route's content during the transition, which made
+ * every navigation look like the page loaded/animated twice.
+ */
+function FrozenOutlet() {
+  const outlet = useOutlet();
+  const [frozen] = useState(outlet);
+  return <>{frozen}</>;
 }
 
 /** Published template's custom categories become data pages in the nav (§11). */
@@ -294,7 +305,7 @@ export function AppShell() {
 
       {/* İçerik — yumuşak sayfa geçişleri (project.md §14) */}
       <main className="min-w-0 flex-1 pt-14 lg:pt-0">
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={location.pathname}
             initial={{ opacity: 0, y: 8 }}
@@ -303,7 +314,7 @@ export function AppShell() {
             transition={{ duration: 0.18, ease: 'easeOut' }}
             className="min-h-full"
           >
-            <Outlet />
+            <FrozenOutlet key={location.pathname} />
           </motion.div>
         </AnimatePresence>
       </main>

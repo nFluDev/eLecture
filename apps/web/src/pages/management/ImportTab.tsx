@@ -23,12 +23,15 @@ function isActive(status: ImportBatchItem['status']): boolean {
   return status !== 'COMPLETED' && status !== 'FAILED';
 }
 
+const YEAR_OPTIONS = Array.from({ length: 16 }, (_, i) => String(new Date().getFullYear() - i));
+
 export function ImportTab() {
   const { toast } = useToast();
   const [batches, setBatches] = useState<ImportBatchItem[]>([]);
   const [uploading, setUploading] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [year, setYear] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(() => {
@@ -50,6 +53,7 @@ export function ImportTab() {
     setUploading(true);
     const form = new FormData();
     form.append('file', file);
+    if (year) form.append('year', year);
     try {
       await api('/imports', { method: 'POST', body: form });
       toast('success', 'Dosya alındı, aktarım başladı.');
@@ -63,6 +67,27 @@ export function ImportTab() {
 
   return (
     <div className="mt-4 space-y-4">
+      {/* Yıl seçimi: verilere eklenecek year kolonunun kaynağı */}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-4 py-3">
+        <label className="text-xs font-medium">Veri yılı</label>
+        <select
+          className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs"
+          value={year}
+          onChange={(e) => setYear(e.target.value)}
+        >
+          <option value="">Otomatik (dosya/klasör adından)</option>
+          {YEAR_OPTIONS.map((y) => (
+            <option key={y} value={y}>
+              {y}
+            </option>
+          ))}
+        </select>
+        <span className="text-[10px] text-text-muted">
+          Seçilirse bu yıl tüm dosyalara <code>year</code> kolonu olarak yazılır; seçilmezse
+          dosya adındaki yıl kullanılır.
+        </span>
+      </div>
+
       {/* Yükleme alanı */}
       <button
         type="button"
@@ -161,31 +186,34 @@ export function ImportTab() {
                     ) : (
                       <ul className="space-y-1">
                         {b.files.map((f, i) => (
-                          <li
-                            key={i}
-                            className="flex items-center justify-between gap-2 text-xs"
-                          >
-                            <span className="min-w-0 truncate font-mono">{f.name}</span>
-                            <span className="flex shrink-0 items-center gap-2 text-text-muted">
-                              {f.table ? (
-                                <code className="rounded bg-surface-2 px-1.5 py-0.5">
-                                  {f.table}
-                                </code>
-                              ) : null}
-                              {f.rows > 0 ? `${f.rows.toLocaleString('tr-TR')} satır` : null}
-                              <span
-                                className={
-                                  f.status === 'DONE'
-                                    ? 'text-success'
-                                    : f.status === 'FAILED'
-                                      ? 'text-danger'
-                                      : ''
-                                }
-                                title={f.error}
-                              >
-                                {FILE_STATUS_TR[f.status] ?? f.status}
+                          <li key={i} className="text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="min-w-0 truncate font-mono">{f.name}</span>
+                              <span className="flex shrink-0 items-center gap-2 text-text-muted">
+                                {f.table ? (
+                                  <code className="rounded bg-surface-2 px-1.5 py-0.5">
+                                    {f.table}
+                                  </code>
+                                ) : null}
+                                {f.rows > 0 ? `${f.rows.toLocaleString('tr-TR')} satır` : null}
+                                <span
+                                  className={
+                                    f.status === 'DONE'
+                                      ? 'text-success'
+                                      : f.status === 'FAILED'
+                                        ? 'text-danger'
+                                        : ''
+                                  }
+                                >
+                                  {FILE_STATUS_TR[f.status] ?? f.status}
+                                </span>
                               </span>
-                            </span>
+                            </div>
+                            {f.error ? (
+                              <div className="mt-0.5 pl-2 text-[10px] text-danger">
+                                ↳ {f.error}
+                              </div>
+                            ) : null}
                           </li>
                         ))}
                       </ul>
