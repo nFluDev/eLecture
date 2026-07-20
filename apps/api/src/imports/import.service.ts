@@ -46,7 +46,7 @@ export class ImportService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly uniDb: UniDbService,
-  ) {}
+  ) { }
 
   async startImport(
     universityId: string,
@@ -193,7 +193,7 @@ export class ImportService {
   /**
    * Robust conversion: real-world university Excels often have banded/colored
    * data rows (dropped by sample-row cleaning) or a cover sheet as the first
-   * sheet. We walk the sheets in order and per sheet try the strict options
+  //  * sheet. We walk the sheets in order and per sheet try the strict options
    * first, then with sample-row cleaning off — the first non-empty result
    * wins. All conversion still goes through excelToJson (project.md §20);
    * only its documented options are varied.
@@ -211,7 +211,7 @@ export class ImportService {
     for (const sheet of sheets) {
       for (const skipSampleRows of [true, false]) {
         try {
-          const rows = excelToJson(file.buffer, { sheet, dedupe: true, skipSampleRows });
+          const rows = excelToJson(file.buffer, { sheet, skipEmptyRows: true, dedupe: true, skipSampleRows });
           if (rows.length > 0) {
             if (sheet !== sheets[0] || !skipSampleRows) {
               this.logger.log(
