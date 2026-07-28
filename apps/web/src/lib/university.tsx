@@ -47,6 +47,12 @@ export function UniversityProvider({ children }: { children: ReactNode }) {
     return memberships.find((m) => m.universityId === activeId) ?? memberships[0];
   }, [memberships, activeId]);
 
+  // KRİTİK: header render SIRASINDA (senkron) set edilir. useEffect'e bırakınca
+  // React child effect'leri önce çalıştırdığından, F5 sonrası kart/şablon
+  // istekleri x-university-id olmadan gidiyor ve "Üniversite bağlamı eksik"
+  // hatası dönüyordu (idempotent atama olduğu için render'da güvenlidir).
+  if (active) setActiveUniversityId(active.universityId);
+
   useEffect(() => {
     setActiveUniversityId(active?.universityId ?? null);
     if (active) localStorage.setItem(STORAGE_KEY, active.universityId);

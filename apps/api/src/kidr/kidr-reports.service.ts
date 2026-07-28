@@ -248,8 +248,10 @@ export class KidrReportsService {
     let found = 0;
     let imported = 0;
     try {
+      // Not: UA yalnızca ASCII olmalı — Türkçe karakterli başlık YÖKAK WAF'ında
+      // 400 döndürüyor (canlı doğrulandı).
       const res = await fetch(YOKAK_URL, {
-        headers: { 'User-Agent': 'AkademiQ-KidrBot/1.0 (kalite yönetim platformu)' },
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AkademiQ-KidrBot/1.0)' },
       });
       if (!res.ok) throw new Error(`YÖKAK sayfası ${res.status} döndü`);
       const html = await res.text();

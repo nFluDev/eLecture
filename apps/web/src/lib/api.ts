@@ -4,7 +4,15 @@ import type { AuthTokensResponse } from '@akademiq/shared';
 let accessToken: string | null = null;
 
 // Active university context — sent as X-University-Id on every request.
-let activeUniversityId: string | null = null;
+// F5 sonrası provider effect'leri koşmadan atılan ilk istekler başlıksız
+// kalmasın diye son seçim localStorage'dan tohumlanır (id gizli veri değildir).
+let activeUniversityId: string | null = (() => {
+  try {
+    return localStorage.getItem('akademiq-active-university');
+  } catch {
+    return null;
+  }
+})();
 
 export function setActiveUniversityId(id: string | null): void {
   activeUniversityId = id;

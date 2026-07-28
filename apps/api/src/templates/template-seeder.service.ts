@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
-import type { CardLayout, CardType, QueryDef } from '@akademiq/shared';
+import type { CardLayout, CardType, ChartMode, QueryDef } from '@akademiq/shared';
 import { GRID_COLUMNS } from '@akademiq/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { UniDbService } from '../uni-db/uni-db.service';
@@ -52,6 +52,9 @@ const COLUMN_LABELS: Array<{ match: RegExp; label: string }> = [
   { match: /dogalgaz|gaz/, label: 'Doğalgaz Tüketimi' },
   { match: /geri_?donusum/, label: 'Geri Dönüşüm Miktarı' },
   { match: /alan/, label: 'Toplam Alan (m²)' },
+  { match: /memnuniyet/, label: 'Memnuniyet' },
+  { match: /puan|skor/, label: 'Puan' },
+  { match: /oran/, label: 'Oran (%)' },
 ];
 
 function humanize(ident: string): string {
@@ -85,12 +88,39 @@ function isNumericSample(values: unknown[]): boolean {
   return filled.every((v) => Number.isFinite(Number(String(v).replace(',', '.'))));
 }
 
-const YEAR_RE = /^year$|(^|_)(yil|year)(_|$)/;
+const YEAR_RE = /^year$|(^|_)(yil|year)i?(_|$)/;
+
+/**
+ * ALAKA FİLTRESİ — asla toplanmaması/ortalanmaması gereken kolonlar:
+ * kimlik-benzeri değerler (TC, sicil, telefon, numara, kod, tarih, yıl...).
+ * Sayısal görünseler bile bunların toplamı anlamsızdır (ör. TC toplamı).
+ */
+const IDENTIFIER_RE =
+  /tc(_|$)|kimlik|sicil|numar|(^|_)no($|_)|telefon|(^|_)tel($|_)|gsm|faks|fax|iban|hesap_?no|barkod|(^|_)id($|_)|(^|_)kod|kodu($|_)|posta_?kodu|url|link|eposta|e_posta|mail|tarih|date|dogum|(^|_)(yil|year)i?($|_)|donem|semester|(^|_)sira|vergi/;
+
+/**
+ * TOPLANABİLİR metrik kalıpları (whitelist): yalnızca bu adlara benzeyen
+ * sayısal kolonlar SUM alır. Whitelist dışındaki sayısal kolonlar ham veri
+ * sayılır ve yalnızca tabloda gösterilir.
+ */
+const SUM_METRIC_RE =
+  /sayis|adet|adedi|toplam|miktar|tutar|butce|budget|katilimci|(^|_)uye|kontenjan|kapasite|yatak|alan(_|$)|m2|metrekare|gelir|gider|odenek|maliyet|ucret|fiyat|destek|odeme|tuketim|kwh|ton(_|$)|kg(_|$)|kisi/;
+
+/** ORTALAMA alınacak metrikler: oran/puan/yüzde benzeri değerler. */
+const AVG_METRIC_RE = /oran|yuzde|puan|skor|ortalama|memnuniyet|rate|percent|basari/;
+
 /** İyi bir kırılım (etiket) kolonu: tür/birim/kategori benzeri adlar. */
 const LABEL_PREF_RE =
-  /birim|fakulte|bolum|program|tur(u)?$|tip|kategori|sektor|ulke|yerleske|kampus|seviye|kapsam|kurul|merkez|yon(u)?$|profil|model|durum/;
-/** İyi bir sayısal metrik: "sayısı/miktar/tutar" benzeri adlar. */
-const METRIC_PREF_RE = /sayis|adet|toplam|miktar|tutar|butce|katilimci|uye|yatak|alan|oran/;
+  /birim|fakulte|bolum|program|tur(u)?($|_)|tip|kategori|sektor|ulke|sehir|yerleske|kampus|seviye|kapsam|kurul|merkez|yon(u)?($|_)|profil|model|durum|statu/;
+
+/** Kişi adı / serbest metin gibi kırılıma uygunsuz kolonlar. */
+const LABEL_AVOID_RE = /ad(i)?($|_)|isim|aciklama|not(u)?($|_)|detay|link|url|mail|adres/;
+
+interface MetricColumn {
+  column: string;
+  agg: 'sum' | 'avg';
+  label: string;
+}
 
 interface TableProfile {
   table: string;
@@ -98,9 +128,11 @@ interface TableProfile {
   rowCount: number;
   columns: string[];
   yearColumn: string | null;
+  /** Kırılım kolonu + örneklemdeki distinct değer sayısı (grafik türü seçimi). */
   labelColumn: string | null;
-  /** Tercihe göre sıralı sayısal kolonlar. */
-  numericColumns: string[];
+  labelCardinality: number;
+  /** Whitelist'ten geçen, gerçekten toplanabilir/ortalanabilir metrikler. */
+  metrics: MetricColumn[];
 }
 
 interface CardSeed {
@@ -120,9 +152,14 @@ interface CategorySeed {
 /**
  * "Veritabanı çözücü" (akademiq'teki elle yazılmış pano sorgularının dinamik
  * karşılığı): üniversitenin kendi Postgres şeması taranır, her tablo
- * profillenir (yıl kolonu, kırılım kolonu, sayısal metrikler) ve bunlardan
- * projeye GERÇEKTEN bağlı bir varsayılan şablon üretilir. Varsayılan şablon
- * silinemez ve düzenlenemez; her import sonrası yeniden senkronlanır.
+ * profillenir ve bunlardan projeye GERÇEKTEN bağlı bir varsayılan şablon
+ * üretilir. Alaka kuralları:
+ *  - Kimlik-benzeri kolonlar (TC, sicil, no, kod, tarih...) asla toplanmaz.
+ *  - Yalnızca whitelist'e uyan sayısal kolonlar SUM/AVG alır; gerisi ham veri
+ *    olarak tabloda gösterilir.
+ *  - Grafik türü duruma göre seçilir: az kategorili kırılım → pasta, çok
+ *    kategorili → çubuk, kırılıma uygun kolon yoksa grafik yerine tablo.
+ * Varsayılan şablon silinemez/düzenlenemez; her import sonrası senkronlanır.
  */
 @Injectable()
 export class TemplateSeederService implements OnApplicationBootstrap {
@@ -230,19 +267,52 @@ export class TemplateSeederService implements OnApplicationBootstrap {
       try {
         const columns = await this.uniDb.listColumns(universityId, t.name);
         if (columns.length === 0) continue;
-        const page = await this.uniDb.getTablePage(universityId, t.name, 1, 25);
+        const page = await this.uniDb.getTablePage(universityId, t.name, 1, 40);
+        const rows = page.rows;
+
         const yearColumn =
           columns.find((c) => c === 'year') ?? columns.find((c) => YEAR_RE.test(c)) ?? null;
-        const numeric = columns.filter(
-          (c) => c !== yearColumn && isNumericSample(page.rows.map((r) => r[c])),
+
+        // Metrikler: sayısal + whitelist'te + kimlik-benzeri DEĞİL.
+        const metrics: MetricColumn[] = [];
+        for (const c of columns) {
+          if (c === yearColumn) continue;
+          if (IDENTIFIER_RE.test(c)) continue;
+          if (!isNumericSample(rows.map((r) => r[c]))) continue;
+          if (AVG_METRIC_RE.test(c)) {
+            metrics.push({ column: c, agg: 'avg', label: `Ortalama ${columnLabel(c)}` });
+          } else if (SUM_METRIC_RE.test(c)) {
+            metrics.push({ column: c, agg: 'sum', label: columnLabel(c) });
+          }
+          // whitelist dışı sayısal kolon → ham veri; yalnızca tabloda görünür.
+        }
+
+        // Kırılım kolonu: metin, kimlik/serbest-metin değil, örneklemde
+        // tekrar eden değerler (her satırda benzersizse gruplamaya uygun değildir).
+        const textColumns = columns.filter(
+          (c) =>
+            c !== yearColumn &&
+            !metrics.some((m) => m.column === c) &&
+            !IDENTIFIER_RE.test(c) &&
+            !isNumericSample(rows.map((r) => r[c])),
         );
-        // Metrik tercihi: "sayısı/tutar" benzeri adlar öne gelir.
-        const numericColumns = [...numeric].sort(
-          (a, b) => Number(METRIC_PREF_RE.test(b)) - Number(METRIC_PREF_RE.test(a)),
+        const cardinalityOf = (c: string) =>
+          new Set(rows.map((r) => String(r[c] ?? '').trim()).filter((v) => v !== '')).size;
+        const filledRows = (c: string) =>
+          rows.filter((r) => String(r[c] ?? '').trim() !== '').length;
+        const isGroupable = (c: string) => {
+          const filled = filledRows(c);
+          if (filled < 3) return false;
+          const distinct = cardinalityOf(c);
+          // Neredeyse her satırda farklı değer → isim/açıklama gibidir.
+          return distinct > 1 && distinct <= Math.max(2, Math.ceil(filled * 0.7));
+        };
+        const preferred = textColumns.filter(
+          (c) => LABEL_PREF_RE.test(c) && !LABEL_AVOID_RE.test(c) && isGroupable(c),
         );
-        const textColumns = columns.filter((c) => c !== yearColumn && !numeric.includes(c));
-        const labelColumn =
-          textColumns.find((c) => LABEL_PREF_RE.test(c)) ?? textColumns[0] ?? null;
+        const fallback = textColumns.filter((c) => !LABEL_AVOID_RE.test(c) && isGroupable(c));
+        const labelColumn = preferred[0] ?? fallback[0] ?? null;
+
         profiles.push({
           table: t.name,
           label: tableLabel(t.name),
@@ -250,7 +320,8 @@ export class TemplateSeederService implements OnApplicationBootstrap {
           columns,
           yearColumn,
           labelColumn,
-          numericColumns,
+          labelCardinality: labelColumn ? cardinalityOf(labelColumn) : 0,
+          metrics,
         });
       } catch (e) {
         this.logger.warn(
@@ -271,23 +342,23 @@ export class TemplateSeederService implements OnApplicationBootstrap {
     };
   }
 
-  private sumDef(p: TableProfile, column: string): QueryDef {
+  private metricKpiDef(p: TableProfile, m: MetricColumn): QueryDef {
     return {
       table: p.table,
-      select: [{ column, agg: 'sum', castNumeric: true, alias: 'value' }],
+      select: [{ column: m.column, agg: m.agg, castNumeric: true, alias: 'value' }],
     };
   }
 
   /** Kırılım grafiği: etiket kolonuna göre metrik toplamı ya da kayıt sayısı. */
   private breakdownDef(p: TableProfile): QueryDef | null {
     if (!p.labelColumn) return null;
-    const metric = p.numericColumns[0];
+    const metric = p.metrics[0];
     return {
       table: p.table,
       select: [
         { column: p.labelColumn },
         metric
-          ? { column: metric, agg: 'sum', castNumeric: true, alias: 'value' }
+          ? { column: metric.column, agg: metric.agg, castNumeric: true, alias: 'value' }
           : { column: p.labelColumn, agg: 'count', alias: 'value' },
       ],
       groupBy: [p.labelColumn],
@@ -296,16 +367,20 @@ export class TemplateSeederService implements OnApplicationBootstrap {
     };
   }
 
+  /** Duruma en uygun grafik türü: az kategori → pasta, çok kategori → çubuk. */
+  private breakdownMode(p: TableProfile): ChartMode {
+    return p.labelCardinality > 0 && p.labelCardinality <= 6 ? 'pie' : 'bar';
+  }
+
   /** Yıla göre seri: karşılaştırma kartlarının standart biçimi. */
-  private yearSeriesDef(p: TableProfile): QueryDef | null {
+  private yearSeriesDef(p: TableProfile, metric?: MetricColumn): QueryDef | null {
     if (!p.yearColumn) return null;
-    const metric = p.numericColumns[0];
     return {
       table: p.table,
       select: [
         { column: p.yearColumn, alias: 'year' },
         metric
-          ? { column: metric, agg: 'sum', castNumeric: true, alias: 'value' }
+          ? { column: metric.column, agg: metric.agg, castNumeric: true, alias: 'value' }
           : { column: p.yearColumn, agg: 'count', alias: 'value' },
       ],
       groupBy: [p.yearColumn],
@@ -313,16 +388,17 @@ export class TemplateSeederService implements OnApplicationBootstrap {
     };
   }
 
+  /** Yıl-yıl fark tablosu: satırlar kırılım kolonu, değer metrik ya da adet. */
   private yearDeltaDef(p: TableProfile): QueryDef | null {
     if (!p.yearColumn || !p.labelColumn) return null;
-    const metric = p.numericColumns[0];
+    const metric = p.metrics[0];
     return {
       table: p.table,
       select: [
         { column: p.yearColumn, alias: 'year' },
         { column: p.labelColumn, alias: 'category' },
         metric
-          ? { column: metric, agg: 'sum', castNumeric: true, alias: 'value' }
+          ? { column: metric.column, agg: metric.agg, castNumeric: true, alias: 'value' }
           : { column: p.labelColumn, agg: 'count', alias: 'value' },
       ],
       groupBy: [p.yearColumn, p.labelColumn],
@@ -330,9 +406,17 @@ export class TemplateSeederService implements OnApplicationBootstrap {
     };
   }
 
-  private metricTitle(p: TableProfile): string {
-    const metric = p.numericColumns[0];
-    return metric ? `${columnLabel(metric)} — ${p.label}` : `Kayıt Sayısı — ${p.label}`;
+  /** Ham veri tablosu: kimlik/serbest kolonlar dahil mevcut olduğu gibi. */
+  private rawTableDef(p: TableProfile): QueryDef {
+    return {
+      table: p.table,
+      select: p.columns.slice(0, 10).map((c) => ({ column: c })),
+      limit: 200,
+    };
+  }
+
+  private primaryMetricLabel(p: TableProfile): string {
+    return p.metrics[0] ? p.metrics[0].label : 'Kayıt Sayısı';
   }
 
   // ----- Kategori kurulumu -----
@@ -377,15 +461,15 @@ export class TemplateSeederService implements OnApplicationBootstrap {
     });
     if (kpis.length > 0) y += 6;
 
-    // Öne çıkan iki kırılım grafiği: en dolu ve kırılıma uygun tablolar.
-    const chartables = profiles.filter((p) => this.breakdownDef(p) !== null).slice(0, 2);
+    // Öne çıkan kırılım grafikleri: kırılıma gerçekten uygun tablolardan.
+    const chartables = profiles.filter((p) => p.labelColumn !== null).slice(0, 2);
     chartables.forEach((p, i) => {
       cards.push({
         type: 'CHART',
-        title: `${this.metricTitle(p)} (${humanize(p.labelColumn!)} kırılımı)`,
+        title: `${p.label} — ${humanize(p.labelColumn!)} dağılımı`,
         queryDef: this.breakdownDef(p),
         layout: { x: i * 24, y, w: 24, h: 11 },
-        options: { mode: 'bar' },
+        options: { mode: this.breakdownMode(p) },
       });
     });
     if (chartables.length > 0) y += 11;
@@ -393,50 +477,59 @@ export class TemplateSeederService implements OnApplicationBootstrap {
     return { name: 'Ana Sayfa', kind: 'HOME', cards };
   }
 
+  /**
+   * Karşılaştır: tablo bazlı, net karşılaştırmalar. Her yıllı veri alanı için
+   * bir satır — yıl seçimli sayı kartı + yıl trendi; kırılım kolonu olanlara
+   * ek olarak yıl-yıl fark TABLOSU. Metrik yoksa her zaman anlamlı olan
+   * "Kayıt Sayısı" kullanılır; TC/kod gibi kolonlar asla toplanmaz.
+   */
   private buildCompare(profiles: TableProfile[]): CategorySeed {
     const cards: CardSeed[] = [];
-    const yearly = profiles.filter((p) => p.yearColumn !== null);
+    const yearly = profiles.filter((p) => p.yearColumn !== null).slice(0, 8);
     let y = 0;
 
-    // Yıl seçimli KPI kartları: ilk iki alan (yıl kutucuklarıyla).
-    yearly.slice(0, 2).forEach((p, i) => {
+    for (const p of yearly) {
+      const metric = p.metrics[0];
+      const metricLabel = this.primaryMetricLabel(p);
+
+      // Satır: yıl seçimli KPI (sayı) + trend (metrik ya da kayıt sayısı).
       cards.push({
         type: 'COMPARE_KPI',
-        title: this.metricTitle(p),
+        title: `Kayıt Sayısı — ${p.label}`,
         queryDef: this.yearSeriesDef(p),
-        layout: { x: i * 24, y, w: 24, h: 10 },
+        layout: { x: 0, y, w: 16, h: 10 },
       });
-    });
-    if (yearly.length > 0) y += 10;
-
-    // Her yıllı alan için trend grafiği (akademiq grafik ızgarası deseni).
-    yearly.slice(0, 8).forEach((p, i) => {
-      const col = i % 2;
-      if (i > 0 && col === 0) y += 10;
       cards.push({
         type: 'COMPARE_TREND',
-        title: this.metricTitle(p),
-        queryDef: this.yearSeriesDef(p),
-        layout: { x: col * 24, y, w: 24, h: 10 },
+        title: `${metricLabel} — ${p.label} (yıllara göre)`,
+        queryDef: this.yearSeriesDef(p, metric),
+        layout: { x: 16, y, w: 32, h: 10 },
       });
-    });
-    if (yearly.length > 0) y += 10;
+      y += 10;
 
-    // En uygun alan için yıl-yıl fark tablosu.
-    const deltaTable = yearly.find((p) => this.yearDeltaDef(p) !== null);
-    if (deltaTable) {
-      cards.push({
-        type: 'COMPARE_DELTA',
-        title: `${deltaTable.label} — ${humanize(deltaTable.labelColumn!)} bazında yıllık fark`,
-        queryDef: this.yearDeltaDef(deltaTable),
-        layout: { x: 0, y, w: GRID_COLUMNS, h: 13 },
-      });
+      // Tablo bazlı net karşılaştırma: kırılım varsa yıl-yıl fark tablosu.
+      const deltaDef = this.yearDeltaDef(p);
+      if (deltaDef) {
+        cards.push({
+          type: 'COMPARE_DELTA',
+          title: `${p.label} — ${humanize(p.labelColumn!)} bazında ${metricLabel.toLocaleLowerCase(
+            'tr',
+          )} farkı`,
+          queryDef: deltaDef,
+          layout: { x: 0, y, w: GRID_COLUMNS, h: 12 },
+        });
+        y += 12;
+      }
     }
 
     return { name: 'Karşılaştır', kind: 'COMPARE', cards };
   }
 
-  /** Her veri alanı için akademiq'teki tematik sayfaların karşılığı. */
+  /**
+   * Her veri alanı için akademiq'teki tematik sayfaların karşılığı. Doluluk
+   * hedefi yüksek: sayaç + (varsa) gerçek metrik KPI'ları + duruma uygun
+   * grafik(ler) + her zaman ham veri tablosu.
+   */
   private buildTableCategory(p: TableProfile): CategorySeed {
     const cards: CardSeed[] = [];
     let y = 0;
@@ -448,57 +541,44 @@ export class TemplateSeederService implements OnApplicationBootstrap {
       layout: { x: 0, y, w: 12, h: 6 },
       options: { subtitle: p.label },
     });
-    const metric = p.numericColumns[0];
-    if (metric) {
+    p.metrics.slice(0, 3).forEach((m, i) => {
       cards.push({
         type: 'KPI',
-        title: columnLabel(metric),
-        queryDef: this.sumDef(p, metric),
-        layout: { x: 12, y, w: 12, h: 6 },
-        options: { subtitle: 'toplam' },
+        title: m.label,
+        queryDef: this.metricKpiDef(p, m),
+        layout: { x: (i + 1) * 12, y, w: 12, h: 6 },
+        options: { subtitle: m.agg === 'avg' ? 'ortalama' : 'toplam' },
       });
-    }
-    const secondMetric = p.numericColumns[1];
-    if (secondMetric) {
-      cards.push({
-        type: 'KPI',
-        title: columnLabel(secondMetric),
-        queryDef: this.sumDef(p, secondMetric),
-        layout: { x: 24, y, w: 12, h: 6 },
-        options: { subtitle: 'toplam' },
-      });
-    }
+    });
     y += 6;
 
     const breakdown = this.breakdownDef(p);
+    const yearTrend = this.yearSeriesDef(p, p.metrics[0]);
     if (breakdown) {
       cards.push({
         type: 'CHART',
-        title: `${humanize(p.labelColumn!)} kırılımı`,
+        title: `${humanize(p.labelColumn!)} dağılımı`,
         queryDef: breakdown,
-        layout: { x: 0, y, w: p.yearColumn ? 24 : GRID_COLUMNS, h: 11 },
-        options: { mode: 'bar' },
+        layout: { x: 0, y, w: yearTrend ? 24 : GRID_COLUMNS, h: 11 },
+        options: { mode: this.breakdownMode(p) },
       });
     }
-    if (p.yearColumn) {
+    if (yearTrend) {
       cards.push({
         type: 'CHART',
-        title: 'Yıllara göre değişim',
-        queryDef: this.yearSeriesDef(p),
+        title: `${this.primaryMetricLabel(p)} — yıllara göre`,
+        queryDef: yearTrend,
         layout: { x: breakdown ? 24 : 0, y, w: breakdown ? 24 : GRID_COLUMNS, h: 11 },
         options: { mode: 'line' },
       });
     }
-    if (breakdown || p.yearColumn) y += 11;
+    if (breakdown || yearTrend) y += 11;
 
+    // Ham veri: toplanmaya uygun olmayan her şey burada olduğu gibi görünür.
     cards.push({
       type: 'TABLE',
       title: `${p.label} — kayıt listesi`,
-      queryDef: {
-        table: p.table,
-        select: p.columns.slice(0, 8).map((c) => ({ column: c })),
-        limit: 200,
-      },
+      queryDef: this.rawTableDef(p),
       layout: { x: 0, y, w: GRID_COLUMNS, h: 13 },
     });
 

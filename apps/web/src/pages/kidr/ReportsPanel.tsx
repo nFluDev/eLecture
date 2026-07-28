@@ -21,7 +21,7 @@ interface ScrapeProgress {
  * Other universities' latest KIDR reports (project.md §7.3).
  * - Toolbar'daki "Raporları Listele" ile açılır (controlled).
  * - Sol kenardan sürükleyerek yeniden boyutlandırılır.
- * - Sabit modda, editörde tıklanan satırın bölümü 1-13 (seçilebilir)
+ * - Sabit modda, editörde tıklanan satırın bölümü 3-5 (seçilebilir)
  *   üniversitenin raporundan yan yana gösterilir.
  * - Rapor detayları chunk'lı ön-yüklenir: görünen pencere ± 3 üniversite.
  * - Tıklanan rapor A4 oranı korunarak tam boy modalda açılır; bölümler
@@ -230,7 +230,7 @@ export function ReportsPanel({
                     onChange={(e) => setMatchCount(Number(e.target.value))}
                     title="Sabit modda kaç üniversitenin bölümü gösterilsin?"
                   >
-                    {Array.from({ length: 13 }, (_, i) => i + 1).map((n) => (
+                    {[3, 4, 5].map((n) => (
                       <option key={n} value={n}>
                         {n}
                       </option>

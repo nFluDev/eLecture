@@ -37,9 +37,18 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       return;
     }
     setLoading(true);
+    // Geçici hatada (ör. F5 sonrası oturum tazelenirken) şablonu SIFIRLAMA;
+    // kısa bir gecikmeyle bir kez daha dene. Aksi halde sayfa "Yayınlanmış
+    // şablon yok" durumuna düşüp kategori değiştirilene dek öyle kalıyordu.
     api<DashboardTemplateItem | null>('/templates/published')
       .then(setTemplate)
-      .catch(() => setTemplate(null))
+      .catch(() => {
+        setTimeout(() => {
+          api<DashboardTemplateItem | null>('/templates/published')
+            .then(setTemplate)
+            .catch(() => undefined);
+        }, 1200);
+      })
       .finally(() => setLoading(false));
   }, [active, canViewData]);
 

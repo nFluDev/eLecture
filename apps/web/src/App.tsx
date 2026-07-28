@@ -37,6 +37,26 @@ function FullScreenSpinner() {
   );
 }
 
+/**
+ * Lazy sayfalar için sınır SAYFANIN kendisinde durur: chunk ilk kez inerken
+ * AppShell (sidebar dahil) yerinde kalır, yalnızca içerik alanında spinner
+ * görünür. Suspense tüm Routes'u sardığında ilk tıklama tam sayfa yenileme
+ * gibi hissettiriyordu.
+ */
+function LazyPage({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-primary" />
+        </div>
+      }
+    >
+      {children}
+    </Suspense>
+  );
+}
+
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, initializing } = useAuth();
   if (initializing) return <FullScreenSpinner />;
@@ -66,7 +86,6 @@ export function App() {
       <ConfirmProvider>
         <AuthProvider>
           <BrowserRouter>
-            <Suspense fallback={<FullScreenSpinner />}>
             <Routes>
               <Route
                 element={
@@ -79,10 +98,24 @@ export function App() {
                 <Route path="/karsilastirma" element={<ComparisonPage />} />
                 <Route path="/kategori/:categoryId" element={<CategoryPage />} />
                 <Route path="/yonetim" element={<ManagementPage />} />
-                <Route path="/yonetim/sablon/:templateId" element={<BuilderPage />} />
+                <Route
+                  path="/yonetim/sablon/:templateId"
+                  element={
+                    <LazyPage>
+                      <BuilderPage />
+                    </LazyPage>
+                  }
+                />
                 <Route path="/bildirimler" element={<NotificationsPage />} />
                 <Route path="/profil" element={<ProfilePage />} />
-                <Route path="/kidr" element={<KidrPage />} />
+                <Route
+                  path="/kidr"
+                  element={
+                    <LazyPage>
+                      <KidrPage />
+                    </LazyPage>
+                  }
+                />
                 <Route path="/kayitlar" element={<RecordingsPage />} />
               </Route>
               <Route
@@ -106,7 +139,6 @@ export function App() {
               <Route path="/sifre-sifirla" element={<ResetPasswordPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
-            </Suspense>
           </BrowserRouter>
         </AuthProvider>
       </ConfirmProvider>

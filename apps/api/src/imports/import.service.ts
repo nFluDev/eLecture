@@ -40,6 +40,21 @@ const EXCEL_RE = /\.(xlsx|xls)$/i;
 const MAX_ARCHIVE_DEPTH = 3;
 const INSERT_CHUNK = 400;
 
+/**
+ * skipEmptyRows yalnızca GERÇEKTEN boş hücreleri eler; "\n", boşluk veya
+ * noktalama kalıntısı içeren satırlar veri gibi geçiyordu. Bir satır ancak en
+ * az bir hücresinde harf ya da rakam (Türkçe dahil, \p{L}\p{N}) varsa tutulur.
+ */
+function dropBlankRows(rows: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+  const hasContent = /[\p{L}\p{N}]/u;
+  return rows.filter((row) =>
+    Object.values(row).some((value) => {
+      if (value === null || value === undefined) return false;
+      return hasContent.test(String(value));
+    }),
+  );
+}
+
 @Injectable()
 export class ImportService {
   private readonly logger = new Logger(ImportService.name);
@@ -222,7 +237,9 @@ export class ImportService {
     for (const sheet of sheets) {
       for (const skipSampleRows of [true, false]) {
         try {
-          const rows = excelToJson(file.buffer, { sheet, skipEmptyRows: true, dedupe: true, skipSampleRows });
+          const rows = dropBlankRows(
+            excelToJson(file.buffer, { sheet, skipEmptyRows: true, dedupe: true, skipSampleRows }),
+          );
           if (rows.length > 0) {
             if (sheet !== sheets[0] || !skipSampleRows) {
               this.logger.log(
