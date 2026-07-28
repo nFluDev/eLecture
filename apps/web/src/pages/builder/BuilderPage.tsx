@@ -11,6 +11,7 @@ import { ApiRequestError, api } from '../../lib/api';
 import { useDashboard } from '../../lib/dashboard';
 import { useToast } from '../../lib/toast';
 import { useUniversity } from '../../lib/university';
+import { CardGrid } from '../../components/cards/CardGrid';
 import { Modal, useConfirm } from '../../components/ui/Modal';
 import { BuilderGrid } from './BuilderGrid';
 import { CARD_TYPE_LABELS, CardConfigModal } from './CardConfigModal';
@@ -60,6 +61,9 @@ export function BuilderPage() {
     () => template?.categories.find((c) => c.id === activeCategoryId) ?? null,
     [template, activeCategoryId],
   );
+
+  // Varsayılan şablon sistem üretimidir: burada yalnızca önizlenir.
+  const readOnly = template?.isDefault ?? false;
 
   if (!canSeeData) return <Navigate to="/" replace />;
   if (loading) {
@@ -180,21 +184,31 @@ export function BuilderPage() {
             ← Şablonlar
           </Link>
           <div className="min-w-0">
-            <div className="truncate text-sm font-semibold">{template.name}</div>
+            <div className="flex items-center gap-2">
+              <span className="truncate text-sm font-semibold">{template.name}</span>
+              {readOnly ? (
+                <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
+                  🔒 VARSAYILAN
+                </span>
+              ) : null}
+            </div>
             <div className="text-[10px] text-text-muted">
               {template.isPublished ? `Yayında · v${template.publishedVersion}` : 'Taslak'}
+              {readOnly ? ' · veritabanından otomatik üretilir, düzenlenemez' : ''}
             </div>
           </div>
         </div>
         <div className="flex gap-2">
-          <button
-            type="button"
-            className="btn-primary !w-auto !py-2 text-xs"
-            onClick={() => setTypePicker(true)}
-            disabled={!activeCategory}
-          >
-            ＋ Kart Ekle
-          </button>
+          {!readOnly ? (
+            <button
+              type="button"
+              className="btn-primary !w-auto !py-2 text-xs"
+              onClick={() => setTypePicker(true)}
+              disabled={!activeCategory}
+            >
+              ＋ Kart Ekle
+            </button>
+          ) : null}
           {!template.isPublished ? (
             <button type="button" className="btn-ghost !py-2 text-xs" onClick={publish}>
               Bunu Yayınla
@@ -210,19 +224,21 @@ export function BuilderPage() {
             <h2 className="text-xs font-semibold uppercase tracking-wide text-text-muted">
               Kategoriler
             </h2>
-            <button
-              type="button"
-              className="rounded-md px-2 py-1 text-xs text-primary transition hover:bg-primary-soft"
-              onClick={addCategory}
-            >
-              ＋
-            </button>
+            {!readOnly ? (
+              <button
+                type="button"
+                className="rounded-md px-2 py-1 text-xs text-primary transition hover:bg-primary-soft"
+                onClick={addCategory}
+              >
+                ＋
+              </button>
+            ) : null}
           </div>
           <ul className="mt-2 flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
             {template.categories.map((c) => (
               <li
                 key={c.id}
-                draggable
+                draggable={!readOnly}
                 onDragStart={() => setDragCatId(c.id)}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => reorderCategory(c.id)}
@@ -237,7 +253,7 @@ export function BuilderPage() {
                   {c.kind !== 'CUSTOM' ? <span title="Kilitli kategori">🔒</span> : null}
                   {c.name}
                 </span>
-                {c.kind === 'CUSTOM' ? (
+                {c.kind === 'CUSTOM' && !readOnly ? (
                   <span className="hidden shrink-0 gap-0.5 group-hover:flex">
                     <button
                       type="button"
@@ -268,20 +284,25 @@ export function BuilderPage() {
             ))}
           </ul>
           <p className="mt-3 hidden px-1 text-[10px] leading-relaxed text-text-muted lg:block">
-            Sürükleyerek sıralayın. Ana Sayfa ve Karşılaştır kilitlidir: içerikleri
-            düzenlenebilir, adları değiştirilemez ve silinemezler.
+            {readOnly
+              ? 'Bu şablon veritabanınızdan otomatik üretilir. İçeriği elle değiştirilemez; veri şeması değiştiğinde Şablonlar sekmesindeki "Varsayılanı Yenile" ile güncellenir.'
+              : 'Sürükleyerek sıralayın. Ana Sayfa ve Karşılaştır kilitlidir: içerikleri düzenlenebilir, adları değiştirilemez ve silinemezler.'}
           </p>
         </div>
 
-        {/* Grid tuvali */}
+        {/* Grid tuvali — varsayılan şablonda salt-okunur önizleme */}
         <div className="min-w-0 flex-1 overflow-auto p-4">
           {activeCategory ? (
-            <BuilderGrid
-              cards={activeCategory.cards}
-              onLayoutChange={onLayoutChange}
-              onEdit={(card) => setConfigFor({ type: card.type, card })}
-              onDelete={onDeleteCard}
-            />
+            readOnly ? (
+              <CardGrid cards={activeCategory.cards} />
+            ) : (
+              <BuilderGrid
+                cards={activeCategory.cards}
+                onLayoutChange={onLayoutChange}
+                onEdit={(card) => setConfigFor({ type: card.type, card })}
+                onDelete={onDeleteCard}
+              />
+            )
           ) : null}
         </div>
       </div>

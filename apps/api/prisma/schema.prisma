@@ -322,6 +322,9 @@ model DashboardTemplate {
   universityId     String
   university       University @relation(fields: [universityId], references: [id], onDelete: Cascade)
   name             String
+  // Sistem tarafından üretilen varsayılan şablon: silinemez ve düzenlenemez;
+  // içeriği üniversite veritabanı şemasından otomatik türetilir.
+  isDefault        Boolean    @default(false)
   isPublished      Boolean    @default(false)
   publishedVersion Int        @default(0)
   createdById      String?

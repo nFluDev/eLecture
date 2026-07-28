@@ -531,13 +531,14 @@ export function AppShell() {
         <div className="sticky top-0 h-screen overflow-hidden">
           <SidebarContent collapsed={sidebar.c} />
         </div>
-        {/* Kenar tutamacı: tıkla → collapse/expand, sürükle → resize */}
+        {/* Kenar tutamacı: tıkla → collapse/expand, sürükle → resize.
+            Buton her zaman görünür; hover yalnızca tıklanabilirliği vurgular. */}
         <div
           className="group absolute inset-y-0 -right-1.5 z-40 hidden w-3 cursor-ew-resize lg:block"
           onPointerDown={onHandleDown}
           title={sidebar.c ? 'Genişlet (tıkla) / sürükle' : 'Daralt (tıkla) / sürükle'}
         >
-          <div className="absolute left-1/2 top-1/2 flex h-10 w-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-surface text-text-muted opacity-0 shadow transition group-hover:opacity-100">
+          <div className="absolute left-1/2 top-1/2 flex h-10 w-4 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-surface text-text-muted shadow transition group-hover:border-primary/60 group-hover:text-primary group-hover:shadow-md">
             {sidebar.c ? <ChevronsRightIcon size={11} /> : <ChevronsLeftIcon size={11} />}
           </div>
         </div>

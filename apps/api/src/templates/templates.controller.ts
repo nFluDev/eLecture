@@ -19,12 +19,16 @@ import {
   type UniversityContext,
 } from '../tenancy/university-context.guard';
 import { TemplatesService } from './templates.service';
+import { TemplateSeederService } from './template-seeder.service';
 
 @UseGuards(JwtAuthGuard, UniversityContextGuard)
 @Roles('ADMIN', 'EDITOR')
 @Controller('templates')
 export class TemplatesController {
-  constructor(private readonly templates: TemplatesService) {}
+  constructor(
+    private readonly templates: TemplatesService,
+    private readonly seeder: TemplateSeederService,
+  ) {}
 
   @Get()
   list(@UniContext() ctx: UniversityContext) {
@@ -48,6 +52,17 @@ export class TemplatesController {
     @Body() body: { name?: string },
   ) {
     return this.templates.create(ctx.universityId, user.sub, body.name ?? 'Yeni Şablon');
+  }
+
+  /**
+   * Varsayılan şablonu güncel veritabanı şemasından yeniden üretir (yoksa
+   * oluşturur). İçerik elle düzenlenemediği için tek güncelleme yolu budur.
+   */
+  @Post('default/sync')
+  @HttpCode(200)
+  async syncDefault(@UniContext() ctx: UniversityContext) {
+    await this.seeder.syncDefaultTemplate(ctx.universityId);
+    return { message: 'Varsayılan şablon veritabanından yeniden oluşturuldu.' };
   }
 
   @Get(':id')

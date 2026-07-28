@@ -19,6 +19,7 @@ import {
   UniversityContextGuard,
   type UniversityContext,
 } from '../tenancy/university-context.guard';
+import { TemplateSeederService } from '../templates/template-seeder.service';
 import { UniDbService } from './uni-db.service';
 
 class SetDbConfigDto {
@@ -32,7 +33,10 @@ class SetDbConfigDto {
 @Roles('ADMIN', 'EDITOR')
 @Controller('university-db')
 export class UniDbController {
-  constructor(private readonly uniDb: UniDbService) {}
+  constructor(
+    private readonly uniDb: UniDbService,
+    private readonly templateSeeder: TemplateSeederService,
+  ) {}
 
   @Get()
   status(@UniContext() ctx: UniversityContext) {
@@ -51,8 +55,13 @@ export class UniDbController {
 
   @Post('test')
   @HttpCode(200)
-  test(@UniContext() ctx: UniversityContext) {
-    return this.uniDb.testConnection(ctx.universityId);
+  async test(@UniContext() ctx: UniversityContext) {
+    const result = await this.uniDb.testConnection(ctx.universityId);
+    if (result.ok) {
+      // Bağlantı doğrulanır doğrulanmaz varsayılan şablon hazırlanır (arka planda).
+      void this.templateSeeder.syncDefaultTemplate(ctx.universityId).catch(() => undefined);
+    }
+    return result;
   }
 
   @Get('tables')

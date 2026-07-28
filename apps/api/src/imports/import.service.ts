@@ -6,6 +6,7 @@ import * as XLSX from 'xlsx';
 import type { ImportBatchItem, ImportFileResult } from '@akademiq/shared';
 import { config } from '../config/config';
 import { PrismaService } from '../prisma/prisma.service';
+import { TemplateSeederService } from '../templates/template-seeder.service';
 import { IDENT_RE, UniDbService, quoteIdent } from '../uni-db/uni-db.service';
 
 const TR_MAP: Record<string, string> = {
@@ -46,6 +47,7 @@ export class ImportService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly uniDb: UniDbService,
+    private readonly templateSeeder: TemplateSeederService,
   ) { }
 
   async startImport(
@@ -176,6 +178,15 @@ export class ImportService {
         finishedAt: new Date(),
       },
     });
+
+    // Yeni tablolar/kolonlar geldi: varsayılan şablon yeni şemayı yansıtsın.
+    if (anyDone) {
+      await this.templateSeeder.syncDefaultTemplate(universityId).catch((e) => {
+        this.logger.warn(
+          `Varsayılan şablon senkronu başarısız: ${e instanceof Error ? e.message : e}`,
+        );
+      });
+    }
   }
 
   private async updateBatch(

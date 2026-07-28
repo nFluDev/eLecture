@@ -30,10 +30,12 @@ export class TemplatesService {
   async list(universityId: string) {
     const templates = await this.prisma.dashboardTemplate.findMany({
       where: { universityId },
-      orderBy: { createdAt: 'asc' },
+      // Varsayılan şablon her zaman listenin başında görünür.
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
       select: {
         id: true,
         name: true,
+        isDefault: true,
         isPublished: true,
         publishedVersion: true,
         updatedAt: true,
@@ -88,7 +90,10 @@ export class TemplatesService {
   }
 
   async rename(universityId: string, id: string, name: string) {
-    await this.assertTemplate(universityId, id);
+    const template = await this.assertTemplate(universityId, id);
+    if (template.isDefault) {
+      throw new ForbiddenException('Varsayılan şablonun adı değiştirilemez.');
+    }
     await this.prisma.dashboardTemplate.update({
       where: { id },
       data: { name: name.trim() },
@@ -97,6 +102,9 @@ export class TemplatesService {
 
   async remove(universityId: string, id: string) {
     const template = await this.assertTemplate(universityId, id);
+    if (template.isDefault) {
+      throw new ForbiddenException('Varsayılan şablon silinemez.');
+    }
     if (template.isPublished) {
       throw new BadRequestException('Yayındaki şablon silinemez. Önce başka bir şablon yayınlayın.');
     }
@@ -129,7 +137,8 @@ export class TemplatesService {
   // ----- Categories -----
 
   async addCategory(universityId: string, templateId: string, name: string) {
-    await this.assertTemplate(universityId, templateId);
+    const template = await this.assertTemplate(universityId, templateId);
+    this.assertNotDefault(template);
     const max = await this.prisma.dashboardCategory.aggregate({
       where: { templateId },
       _max: { order: true },
@@ -146,6 +155,7 @@ export class TemplatesService {
 
   async renameCategory(universityId: string, categoryId: string, name: string) {
     const category = await this.assertCategory(universityId, categoryId);
+    this.assertNotDefault(category.template);
     // Locked categories keep their names but may be reordered (§11).
     if (category.kind !== 'CUSTOM') {
       throw new ForbiddenException('Kilitli kategorilerin adı değiştirilemez.');
@@ -157,7 +167,8 @@ export class TemplatesService {
   }
 
   async reorderCategories(universityId: string, templateId: string, orderedIds: string[]) {
-    await this.assertTemplate(universityId, templateId);
+    const template = await this.assertTemplate(universityId, templateId);
+    this.assertNotDefault(template);
     const categories = await this.prisma.dashboardCategory.findMany({
       where: { templateId },
       select: { id: true },
@@ -173,6 +184,7 @@ export class TemplatesService {
 
   async removeCategory(universityId: string, categoryId: string) {
     const category = await this.assertCategory(universityId, categoryId);
+    this.assertNotDefault(category.template);
     if (category.kind !== 'CUSTOM') {
       throw new ForbiddenException('Kilitli kategoriler silinemez.');
     }
@@ -192,7 +204,8 @@ export class TemplatesService {
       options?: Record<string, unknown> | null;
     },
   ) {
-    await this.assertCategory(universityId, categoryId);
+    const category = await this.assertCategory(universityId, categoryId);
+    this.assertNotDefault(category.template);
     if (!CARD_TYPES.includes(input.type)) {
       throw new BadRequestException('Geçersiz kart türü.');
     }
@@ -224,7 +237,8 @@ export class TemplatesService {
       options?: Record<string, unknown> | null;
     },
   ) {
-    await this.assertCard(universityId, cardId);
+    const card = await this.assertCard(universityId, cardId);
+    this.assertNotDefault(card.category.template);
     if (input.queryDef) this.queries.validateShape(input.queryDef);
     await this.prisma.dashboardCard.update({
       where: { id: cardId },
@@ -238,11 +252,21 @@ export class TemplatesService {
   }
 
   async removeCard(universityId: string, cardId: string) {
-    await this.assertCard(universityId, cardId);
+    const card = await this.assertCard(universityId, cardId);
+    this.assertNotDefault(card.category.template);
     await this.prisma.dashboardCard.delete({ where: { id: cardId } });
   }
 
   // ----- Ownership checks (tenant isolation, §3.3) -----
+
+  /** Varsayılan şablon sistem malıdır: içeriği yalnızca senkronla değişir. */
+  private assertNotDefault(template: { isDefault: boolean }) {
+    if (template.isDefault) {
+      throw new ForbiddenException(
+        'Varsayılan şablon düzenlenemez. Kopya olarak yeni bir şablon oluşturabilirsiniz.',
+      );
+    }
+  }
 
   private async assertTemplate(universityId: string, id: string) {
     const template = await this.prisma.dashboardTemplate.findFirst({
@@ -255,6 +279,7 @@ export class TemplatesService {
   private async assertCategory(universityId: string, id: string) {
     const category = await this.prisma.dashboardCategory.findFirst({
       where: { id, template: { universityId } },
+      include: { template: { select: { isDefault: true } } },
     });
     if (!category) throw new NotFoundException('Kategori bulunamadı.');
     return category;
@@ -263,6 +288,7 @@ export class TemplatesService {
   private async assertCard(universityId: string, id: string) {
     const card = await this.prisma.dashboardCard.findFirst({
       where: { id, category: { template: { universityId } } },
+      include: { category: { select: { template: { select: { isDefault: true } } } } },
     });
     if (!card) throw new NotFoundException('Kart bulunamadı.');
     return card;
@@ -271,6 +297,7 @@ export class TemplatesService {
   private toItem(template: {
     id: string;
     name: string;
+    isDefault: boolean;
     isPublished: boolean;
     publishedVersion: number;
     updatedAt: Date;
@@ -293,6 +320,7 @@ export class TemplatesService {
     return {
       id: template.id,
       name: template.name,
+      isDefault: template.isDefault,
       isPublished: template.isPublished,
       publishedVersion: template.publishedVersion,
       updatedAt: template.updatedAt.toISOString(),

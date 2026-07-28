@@ -331,6 +331,8 @@ export interface DashboardCategoryItem {
 export interface DashboardTemplateItem {
   id: string;
   name: string;
+  /** Sistem üretimi varsayılan şablon: silinemez ve elle düzenlenemez. */
+  isDefault: boolean;
   isPublished: boolean;
   publishedVersion: number;
   categories: DashboardCategoryItem[];

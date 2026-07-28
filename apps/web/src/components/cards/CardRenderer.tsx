@@ -7,6 +7,7 @@ import {
 } from '@akademiq/shared';
 import type { EChartsOption } from 'echarts';
 import { useEffect, useMemo, useState } from 'react';
+import { useCompareFilter } from '../../lib/compare';
 import { runQuery } from '../../lib/dashboard';
 import { EChart } from './EChart';
 
@@ -297,6 +298,8 @@ function TableCard({ card }: { card: DashboardCardItem }) {
 function CompareKpiCard({ card }: { card: DashboardCardItem }) {
   const { data, error, loading } = useCardData(card);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Karşılaştırma sayfasındaki global yıl seçimi kart içi seçimin önüne geçer.
+  const filter = useCompareFilter();
 
   const labelCol = data?.columns[0];
   const valueCol = data?.columns[data.columns.length - 1];
@@ -312,6 +315,10 @@ function CompareKpiCard({ card }: { card: DashboardCardItem }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [years]);
 
+  const effectiveSelected = filter
+    ? new Set(filter.selectedYears.filter((y) => years.includes(y)))
+    : selected;
+
   return (
     <CardFrame title={card.title}>
       {loading ? (
@@ -320,7 +327,7 @@ function CompareKpiCard({ card }: { card: DashboardCardItem }) {
         <BrokenBinding message={error} />
       ) : data && labelCol && valueCol ? (
         <div className="flex h-full flex-col p-3">
-          <div className="flex flex-wrap gap-1.5">
+          <div className={`flex flex-wrap gap-1.5 ${filter ? 'hidden' : ''}`}>
             {years.map((y) => (
               <label
                 key={y}
@@ -349,7 +356,7 @@ function CompareKpiCard({ card }: { card: DashboardCardItem }) {
           </div>
           <div className="mt-2 grid flex-1 auto-rows-fr grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
             {data.rows
-              .filter((r) => selected.has(String(r[labelCol] ?? '')))
+              .filter((r) => effectiveSelected.has(String(r[labelCol] ?? '')))
               .map((r, i) => (
                 <div
                   key={i}
@@ -373,6 +380,7 @@ function CompareDeltaCard({ card }: { card: DashboardCardItem }) {
   const { data, error, loading } = useCardData(card);
   const [yearA, setYearA] = useState('');
   const [yearB, setYearB] = useState('');
+  const filter = useCompareFilter();
 
   const yearCol = data?.columns[0];
   const catCol = data?.columns[1];
@@ -380,14 +388,19 @@ function CompareDeltaCard({ card }: { card: DashboardCardItem }) {
 
   const years = useMemo(() => {
     if (!data || !yearCol) return [];
-    return [...new Set(data.rows.map((r) => String(r[yearCol] ?? '')))].sort();
-  }, [data, yearCol]);
+    const all = [...new Set(data.rows.map((r) => String(r[yearCol] ?? '')))].sort();
+    // Global yıl seçimi varsa yalnızca seçilen yıllar karşılaştırılabilir.
+    return filter ? all.filter((y) => filter.selectedYears.includes(y)) : all;
+  }, [data, yearCol, filter]);
 
   useEffect(() => {
-    if (years.length >= 2 && !yearA && !yearB) {
+    const validA = yearA !== '' && years.includes(yearA);
+    const validB = yearB !== '' && years.includes(yearB);
+    if (years.length >= 2 && (!validA || !validB)) {
       setYearA(years[years.length - 2]);
       setYearB(years[years.length - 1]);
-    } else if (years.length === 1 && !yearB) {
+    } else if (years.length === 1 && !validB) {
+      setYearA('');
       setYearB(years[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -480,10 +493,16 @@ function CompareDeltaCard({ card }: { card: DashboardCardItem }) {
 
 function CompareTrendCard({ card }: { card: DashboardCardItem }) {
   const { data, error, loading } = useCardData(card);
+  const filter = useCompareFilter();
   const option = useMemo<EChartsOption | null>(() => {
     if (!data) return null;
-    return buildChartOption(data, 'line');
-  }, [data]);
+    // Global yıl seçimi trend serisini de daraltır.
+    const yearCol = data.columns[0];
+    const filtered = filter
+      ? { ...data, rows: data.rows.filter((r) => filter.selectedYears.includes(String(r[yearCol] ?? ''))) }
+      : data;
+    return buildChartOption(filtered, 'line');
+  }, [data, filter]);
   return (
     <CardFrame title={card.title}>
       {loading ? (

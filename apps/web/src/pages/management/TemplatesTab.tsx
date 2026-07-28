@@ -8,6 +8,7 @@ import { useConfirm } from '../../components/ui/Modal';
 interface TemplateListItem {
   id: string;
   name: string;
+  isDefault: boolean;
   isPublished: boolean;
   publishedVersion: number;
   updatedAt: string;
@@ -20,6 +21,7 @@ export function TemplatesTab() {
   const [templates, setTemplates] = useState<TemplateListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   const load = useCallback(() => {
     api<TemplateListItem[]>('/templates')
@@ -44,6 +46,26 @@ export function TemplatesTab() {
       toast('error', err instanceof ApiRequestError ? err.message : 'Şablon oluşturulamadı.');
     } finally {
       setCreating(false);
+    }
+  }
+
+  /** Varsayılan şablonu güncel veritabanı şemasından yeniden üretir. */
+  async function syncDefault() {
+    setSyncing(true);
+    try {
+      await api('/templates/default/sync', { method: 'POST' });
+      toast('success', 'Varsayılan şablon veritabanından yeniden oluşturuldu.');
+      load();
+      reloadDashboard();
+    } catch (err) {
+      toast(
+        'error',
+        err instanceof ApiRequestError
+          ? err.message
+          : 'Varsayılan şablon oluşturulamadı. Veritabanı bağlantısını kontrol edin.',
+      );
+    } finally {
+      setSyncing(false);
     }
   }
 
@@ -89,21 +111,34 @@ export function TemplatesTab() {
       <div className="flex items-center justify-between">
         <p className="text-xs text-text-muted">
           Birden fazla taslak barındırabilirsiniz; aynı anda tek şablon yayında olur.
+          Varsayılan şablon veritabanınızdan otomatik üretilir; silinemez ve düzenlenemez.
         </p>
-        <button
-          type="button"
-          className="btn-primary !w-auto !py-2 text-xs"
-          onClick={create}
-          disabled={creating}
-        >
-          ＋ Şablon Oluştur
-        </button>
+        <div className="flex shrink-0 gap-2">
+          <button
+            type="button"
+            className="btn-ghost !py-2 text-xs"
+            onClick={syncDefault}
+            disabled={syncing}
+            title="Varsayılan şablonu güncel veritabanı şemasından yeniden üretir"
+          >
+            {syncing ? 'Oluşturuluyor…' : '⟳ Varsayılanı Yenile'}
+          </button>
+          <button
+            type="button"
+            className="btn-primary !w-auto !py-2 text-xs"
+            onClick={create}
+            disabled={creating}
+          >
+            ＋ Şablon Oluştur
+          </button>
+        </div>
       </div>
 
       {templates.length === 0 ? (
         <div className="mt-4 rounded-xl border border-border bg-surface p-8 text-center text-sm text-text-muted">
-          Henüz şablon yok. İlk şablonunuzu oluşturun; Ana Sayfa ve Karşılaştır
-          kategorileri hazır gelir.
+          Henüz şablon yok. &quot;Varsayılanı Yenile&quot; ile veritabanınızdan otomatik bir
+          şablon üretebilir ya da kendi şablonunuzu oluşturabilirsiniz; Ana Sayfa ve
+          Karşılaştır kategorileri hazır gelir.
         </div>
       ) : (
         <ul className="mt-4 space-y-2">
@@ -115,6 +150,14 @@ export function TemplatesTab() {
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="truncate text-sm font-medium">{t.name}</span>
+                  {t.isDefault ? (
+                    <span
+                      className="rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary"
+                      title="Veritabanından otomatik üretilir; silinemez ve düzenlenemez"
+                    >
+                      🔒 VARSAYILAN
+                    </span>
+                  ) : null}
                   {t.isPublished ? (
                     <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success">
                       YAYINDA · v{t.publishedVersion}
@@ -127,7 +170,7 @@ export function TemplatesTab() {
               </div>
               <div className="flex shrink-0 gap-2">
                 <Link to={`/yonetim/sablon/${t.id}`} className="btn-ghost !py-2 text-xs">
-                  Düzenle
+                  {t.isDefault ? 'Görüntüle' : 'Düzenle'}
                 </Link>
                 {!t.isPublished ? (
                   <>
@@ -138,13 +181,15 @@ export function TemplatesTab() {
                     >
                       Bunu Yayınla
                     </button>
-                    <button
-                      type="button"
-                      className="btn-ghost !py-2 text-xs !text-danger"
-                      onClick={() => remove(t.id)}
-                    >
-                      Sil
-                    </button>
+                    {!t.isDefault ? (
+                      <button
+                        type="button"
+                        className="btn-ghost !py-2 text-xs !text-danger"
+                        onClick={() => remove(t.id)}
+                      >
+                        Sil
+                      </button>
+                    ) : null}
                   </>
                 ) : null}
               </div>
