@@ -3,19 +3,16 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { Modal } from '../../components/ui/Modal';
-import { CloseIcon, ExpandIcon, SearchIcon } from '../../components/ui/icons';
+import {
+  ChevronsLeftIcon,
+  ChevronsRightIcon,
+  CloseIcon,
+  ExpandIcon,
+  SearchIcon,
+} from '../../components/ui/icons';
 
 const SECTION_CHUNK = 6;
 const WHITELIST_KEY = 'akademiq-kidr-whitelist';
-
-/** Aynı anda gösterilen üniversite sayısına göre blok yüksekliği. */
-const BLOCK_HEIGHT: Record<number, string> = {
-  1: '64vh',
-  2: '34vh',
-  3: '22vh',
-  4: '16vh',
-  5: '13vh',
-};
 
 interface ScrapeProgress {
   running: boolean;
@@ -25,6 +22,13 @@ interface ScrapeProgress {
   imported: number;
   lastError: string | null;
   finishedAt: string | null;
+}
+
+interface MatchBlock {
+  id: string;
+  name: string;
+  year: number;
+  section: KidrSection | null;
 }
 
 function readWhitelist(): string[] {
@@ -39,11 +43,12 @@ function readWhitelist(): string[] {
 /**
  * Other universities' latest KIDR reports (project.md §7.3).
  * - Toolbar'daki "Raporları Listele" ile açılır (controlled).
- * - İki mod: "Liste" (tüm raporlar) ve "Bölüm Eşleştir" (editörde tıklanan
- *   bölümün diğer üniversitelerdeki karşılığı yan yana).
- * - Bölüm Eşleştir modunda aynı anda 1-5 üniversite gösterilir; aşağı
- *   kaydırdıkça sonraki grup belleğe alınır, tüm üniversiteler gezilebilir.
- * - Her blok tıklanınca tam rapor, ilgili başlığa konumlanmış olarak açılır.
+ * - İki mod: "Tüm Raporlar" (liste) ve "Bölüm Eşleştir" (editörde tıklanan
+ *   bölümün diğer üniversitelerdeki karşılığı).
+ * - Bölüm Eşleştir SAYFA SAYFA çalışır: seçilen 1-5 üniversite paneli tam
+ *   doldurur; tekerlek sayfayı çevirir (kaydırmaz). Böylece panel hiç
+ *   uzamaz, ortadaki editör de asla kaymaz.
+ * - Bir bloğa tıklamak tam raporu ilgili başlığa konumlanmış olarak açar.
  * - Beyaz liste: yalnızca seçilen üniversiteler listelenir.
  */
 export function ReportsPanel({
@@ -56,8 +61,8 @@ export function ReportsPanel({
   getCurrentSection: () => string | null;
 }) {
   const [mode, setMode] = useState<'list' | 'match'>('list');
-  const [chunkSize, setChunkSize] = useState(3);
-  const [visibleCount, setVisibleCount] = useState(3);
+  const [perPage, setPerPage] = useState(3);
+  const [page, setPage] = useState(0);
   const [width, setWidth] = useState(380);
   const [reports, setReports] = useState<KidrReportListItem[]>([]);
   const [whitelist, setWhitelist] = useState<string[]>(readWhitelist);
@@ -67,14 +72,12 @@ export function ReportsPanel({
   const [focusCode, setFocusCode] = useState<string | null>(null);
   const [visibleSections, setVisibleSections] = useState(SECTION_CHUNK);
   const [sectionCode, setSectionCode] = useState<string | null>(null);
-  const [matched, setMatched] = useState<
-    Array<{ id: string; name: string; year: number; section: KidrSection }>
-  >([]);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [blocks, setBlocks] = useState<MatchBlock[]>([]);
+  const [loadingPage, setLoadingPage] = useState(false);
   const [scrape, setScrape] = useState<ScrapeProgress | null>(null);
   const detailCache = useRef(new Map<string, KidrReportItem>());
   const modalSentinelRef = useRef<HTMLDivElement>(null);
-  const listSentinelRef = useRef<HTMLDivElement>(null);
+  const pagerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     localStorage.setItem(WHITELIST_KEY, JSON.stringify(whitelist));
@@ -85,6 +88,18 @@ export function ReportsPanel({
     () => (whitelist.length > 0 ? reports.filter((r) => whitelist.includes(r.id)) : reports),
     [reports, whitelist],
   );
+
+  const pageCount = Math.max(1, Math.ceil(activeReports.length / perPage));
+  const pageReports = useMemo(
+    () => activeReports.slice(page * perPage, page * perPage + perPage),
+    [activeReports, page, perPage],
+  );
+  const pageKey = pageReports.map((r) => r.id).join(',');
+
+  // Tekerlek işleyicisi sayfa sayısını ref'ten okur: her sayıda yeniden
+  // bağlanmak yerine güncel değeri görür.
+  const pageCountRef = useRef(pageCount);
+  pageCountRef.current = pageCount;
 
   // Tarama sürerken 2 sn'de bir ilerlemeyi çek; bitince listeyi tazele.
   useEffect(() => {
@@ -158,61 +173,76 @@ export function ReportsPanel({
     return () => clearInterval(interval);
   }, [mode, open]);
 
-  // Bölüm/mod/liste değişince pencereyi başa sar.
+  // Bölüm/mod/sayfa boyutu/liste değişince ilk sayfaya dön.
   useEffect(() => {
-    setVisibleCount(chunkSize);
-  }, [chunkSize, sectionCode, mode, whitelist]);
+    setPage(0);
+  }, [perPage, sectionCode, mode, whitelist]);
 
-  // Görünen pencere kadar üniversitenin ilgili bölümünü yükle.
+  /** Bir rapordan istenen bölümü çıkarır (yoksa ana harf bölümüne düşer). */
+  const sectionOf = useCallback((detail: KidrReportItem, code: string): KidrSection | null => {
+    return (
+      detail.sections.find((s) => s.code === code || s.code.startsWith(`${code}.`)) ??
+      detail.sections.find((s) => s.code === code[0]) ??
+      null
+    );
+  }, []);
+
+  // Yalnızca GÖRÜNEN sayfanın raporlarını yükle; sonraki sayfayı ısıt.
   useEffect(() => {
-    if (mode !== 'match' || !sectionCode) {
-      setMatched([]);
+    if (mode !== 'match' || !sectionCode || pageReports.length === 0) {
+      setBlocks([]);
       return;
     }
     let cancelled = false;
-    setLoadingMore(true);
+    setLoadingPage(true);
     (async () => {
-      const results: Array<{ id: string; name: string; year: number; section: KidrSection }> = [];
-      for (let i = 0; i < activeReports.length && results.length < visibleCount; i++) {
-        const detail = await fetchDetail(activeReports[i].id);
+      const out: MatchBlock[] = [];
+      for (const r of pageReports) {
+        const detail = await fetchDetail(r.id);
         if (cancelled) return;
-        if (!detail) continue;
-        // Tam/alt eşleşme yoksa ana harf bölümüne (A.1 → A) geri düş.
-        const section =
-          detail.sections.find(
-            (s) => s.code === sectionCode || s.code.startsWith(`${sectionCode}.`),
-          ) ?? detail.sections.find((s) => s.code === sectionCode[0]);
-        if (section) {
-          results.push({
-            id: detail.id,
-            name: detail.universityName,
-            year: detail.year,
-            section,
-          });
-        }
+        out.push({
+          id: r.id,
+          name: r.universityName,
+          year: r.year,
+          section: detail ? sectionOf(detail, sectionCode) : null,
+        });
       }
-      if (!cancelled) {
-        setMatched(results);
-        setLoadingMore(false);
+      if (cancelled) return;
+      setBlocks(out);
+      setLoadingPage(false);
+      // Sonraki sayfa arka planda hazırlansın (çevirme anında olsun).
+      for (const r of activeReports.slice((page + 1) * perPage, (page + 2) * perPage)) {
+        void fetchDetail(r.id);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [mode, sectionCode, activeReports, visibleCount, fetchDetail]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, sectionCode, pageKey, fetchDetail, sectionOf]);
 
-  // Panelde aşağı inildikçe sonraki grubu belleğe al (chunk'lı sonsuz liste).
+  /**
+   * Tekerlek panelin SAYFASINI çevirir; olay burada tüketildiği için ortadaki
+   * editör hiçbir koşulda kaymaz (scroll chaining engellenir).
+   */
   useEffect(() => {
-    const node = listSentinelRef.current;
+    const node = pagerRef.current;
     if (!node || mode !== 'match') return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) {
-        setVisibleCount((v) => (v >= activeReports.length ? v : v + chunkSize));
-      }
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [mode, chunkSize, activeReports.length, matched.length]);
+    let unlockAt = 0;
+    function onWheel(e: WheelEvent) {
+      e.preventDefault();
+      if (Math.abs(e.deltaY) < 4) return;
+      const now = Date.now();
+      if (now < unlockAt) return;
+      unlockAt = now + 240; // tek jest = tek sayfa
+      setPage((p) => {
+        const next = e.deltaY > 0 ? p + 1 : p - 1;
+        return Math.min(Math.max(next, 0), pageCountRef.current - 1);
+      });
+    }
+    node.addEventListener('wheel', onWheel, { passive: false });
+    return () => node.removeEventListener('wheel', onWheel);
+  }, [mode]);
 
   // Tam boy modalda kaydırdıkça bölümleri parça parça aç.
   useEffect(() => {
@@ -286,7 +316,7 @@ export function ReportsPanel({
             animate={{ width, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="relative hidden shrink-0 overflow-hidden border-l border-border bg-surface lg:block"
+            className="relative hidden h-full shrink-0 overflow-hidden border-l border-border bg-surface lg:block"
             style={{ width }}
           >
             {/* Sol kenar: yeniden boyutlandırma tutamacı */}
@@ -295,8 +325,8 @@ export function ReportsPanel({
               onPointerDown={startResize}
               title="Genişliği sürükleyerek ayarlayın"
             />
-            <div className="flex h-full flex-col pl-1.5">
-              <div className="flex items-center justify-between gap-1 border-b border-border px-3 py-2">
+            <div className="flex h-full flex-col overflow-hidden pl-1.5">
+              <div className="flex shrink-0 items-center justify-between gap-1 border-b border-border px-3 py-2">
                 <h3 className="min-w-0 truncate text-xs font-semibold">Üniversite Raporları</h3>
                 <div className="flex shrink-0 items-center gap-1">
                   <button
@@ -324,7 +354,7 @@ export function ReportsPanel({
               </div>
 
               {/* Mod seçimi: ne yaptığı adıyla belli olan iki sekme */}
-              <div className="border-b border-border px-3 py-2">
+              <div className="shrink-0 border-b border-border px-3 py-2">
                 <div className="flex rounded-lg border border-border p-0.5">
                   {(
                     [
@@ -347,162 +377,196 @@ export function ReportsPanel({
                   ))}
                 </div>
                 {mode === 'match' ? (
-                  <div className="mt-2 flex items-center justify-between gap-2">
-                    <span className="text-[10px] leading-tight text-text-muted">
-                      Editörde bir bölüme tıklayın; aynı bölüm diğer üniversitelerden gelir.
-                    </span>
+                  <div className="mt-2 flex items-center gap-1.5">
                     <select
                       className="shrink-0 rounded-md border border-border bg-surface px-1.5 py-1 text-[10px]"
-                      value={chunkSize}
-                      onChange={(e) => setChunkSize(Number(e.target.value))}
-                      title="Aynı anda kaç üniversite gösterilsin? (aşağı kaydırdıkça devamı gelir)"
+                      value={perPage}
+                      onChange={(e) => setPerPage(Number(e.target.value))}
+                      title="Panelde aynı anda kaç üniversite gösterilsin?"
                     >
                       {[1, 2, 3, 4, 5].map((n) => (
                         <option key={n} value={n}>
-                          {n}&apos;li
+                          {n}&apos;li görünüm
                         </option>
                       ))}
                     </select>
+                    <div className="ml-auto flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        className="rounded-md border border-border p-1 text-text-muted transition enabled:hover:border-primary/60 enabled:hover:text-text disabled:opacity-40"
+                        onClick={() => setPage((p) => Math.max(0, p - 1))}
+                        disabled={page === 0}
+                        aria-label="Önceki üniversiteler"
+                      >
+                        <ChevronsLeftIcon size={11} />
+                      </button>
+                      <span className="tabular-nums text-[10px] text-text-muted">
+                        {page + 1}/{pageCount}
+                      </span>
+                      <button
+                        type="button"
+                        className="rounded-md border border-border p-1 text-text-muted transition enabled:hover:border-primary/60 enabled:hover:text-text disabled:opacity-40"
+                        onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+                        disabled={page >= pageCount - 1}
+                        aria-label="Sonraki üniversiteler"
+                      >
+                        <ChevronsRightIcon size={11} />
+                      </button>
+                    </div>
                   </div>
                 ) : null}
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto p-3">
-                {mode === 'match' ? (
-                  sectionCode ? (
-                    matched.length > 0 ? (
-                      <div className="space-y-3">
-                        <div className="text-[10px] font-semibold uppercase tracking-wide text-text-muted">
-                          Bölüm {sectionCode} · {matched.length}/{activeReports.length} üniversite
-                        </div>
-                        {matched.map((m) => (
-                          <button
-                            key={m.id}
-                            type="button"
-                            onClick={() => openFull(m.id, m.section.code)}
-                            className="group w-full rounded-lg border border-border p-2.5 text-left transition hover:border-primary/60 hover:bg-surface-2"
-                            title="Tam raporu bu bölümden aç"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="truncate text-[10px] font-semibold text-primary">
-                                {m.name} · {m.year}
-                              </span>
-                              <ExpandIcon
-                                size={11}
-                                className="shrink-0 text-text-muted transition group-hover:text-primary"
-                              />
-                            </div>
-                            <div className="mt-1 text-[10px] font-medium">{m.section.title}</div>
-                            <p
-                              className="mt-1 overflow-y-auto whitespace-pre-wrap text-[10px] leading-relaxed text-text-muted"
-                              style={{ maxHeight: BLOCK_HEIGHT[chunkSize] }}
-                            >
-                              {m.section.text}
-                            </p>
-                          </button>
-                        ))}
-                        {visibleCount < activeReports.length ? (
-                          <div
-                            ref={listSentinelRef}
-                            className="py-3 text-center text-[10px] text-text-muted"
-                          >
-                            {loadingMore ? 'Sonraki üniversiteler yükleniyor…' : 'Devamı için kaydırın'}
-                          </div>
-                        ) : (
-                          <p className="py-2 text-center text-[10px] text-text-muted">
-                            Tüm üniversiteler gösterildi.
-                          </p>
-                        )}
-                      </div>
-                    ) : loadingMore ? (
-                      <p className="text-xs text-text-muted">Yükleniyor…</p>
-                    ) : (
-                      <p className="text-xs text-text-muted">
-                        Bölüm {sectionCode} için yüklü raporlarda eşleşme bulunamadı.
-                      </p>
-                    )
-                  ) : (
+              {/* İçerik alanı — paneli tam doldurur, dışarı taşmaz */}
+              {mode === 'match' ? (
+                <div ref={pagerRef} className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-3">
+                  {!sectionCode ? (
                     <p className="text-xs leading-relaxed text-text-muted">
                       Editörde bir bölüm başlığına tıklayın; o bölümün diğer üniversitelerdeki
-                      karşılığı burada listelenir.
+                      karşılığı burada gösterilir. Tekerlekle üniversiteler arasında gezinin.
                     </p>
-                  )
-                ) : reports.length === 0 ? (
-                  <div className="space-y-3">
-                    {scrape?.running ? (
-                      <div className="rounded-lg border border-border p-3">
-                        <div className="flex items-center justify-between text-[10px]">
-                          <span className="font-medium">
-                            {scrape.phase === 'listing'
-                              ? 'YÖKAK sayfası taranıyor…'
-                              : 'Raporlar indiriliyor…'}
-                          </span>
-                          {scrape.total > 0 ? (
-                            <span className="text-text-muted">
-                              {scrape.current}/{scrape.total} · {scrape.imported} içe aktarıldı
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                          <div
-                            className={`h-full rounded-full bg-primary transition-all duration-700 ${
-                              scrape.total === 0 ? 'w-1/4 animate-pulse' : ''
-                            }`}
-                            style={
-                              scrape.total > 0
-                                ? { width: `${Math.round((scrape.current / scrape.total) * 100)}%` }
-                                : undefined
-                            }
-                          />
-                        </div>
+                  ) : activeReports.length === 0 ? (
+                    <p className="text-xs text-text-muted">
+                      Listelenecek rapor yok. &quot;Üniversiteler&quot; ile beyaz listeyi
+                      düzenleyebilirsiniz.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
+                        Bölüm {sectionCode} · {activeReports.length} üniversite
                       </div>
-                    ) : (
-                      <>
-                        <p className="text-xs leading-relaxed text-text-muted">
-                          Henüz rapor toplanmadı. Raporlar YÖKAK sitesinden her gece otomatik
-                          indirilir; her üniversitenin yalnızca en güncel raporu tutulur.
-                          Beklemek istemiyorsanız şimdi başlatın:
-                        </p>
-                        <button type="button" className="btn-primary !py-2 text-xs" onClick={startScrape}>
-                          ⟳ Raporları Şimdi Topla
-                        </button>
-                        {scrape?.phase === 'failed' && scrape.lastError ? (
-                          <p className="text-[10px] text-danger">
-                            Son tarama başarısız: {scrape.lastError}
-                          </p>
-                        ) : scrape?.phase === 'done' && scrape.imported === 0 ? (
-                          <p className="text-[10px] leading-relaxed text-text-muted">
-                            Son tarama rapor bulamadı — YÖKAK sayfa yapısı değişmiş olabilir.
-                          </p>
-                        ) : null}
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  <ul className="space-y-1.5">
-                    {activeReports.map((r) => (
-                      <li key={r.id}>
+                      {/* Bloklar kalan alanı eşit böler: ne taşar ne boşluk kalır */}
+                      {(loadingPage && blocks.length === 0
+                        ? pageReports.map((r) => ({
+                            id: r.id,
+                            name: r.universityName,
+                            year: r.year,
+                            section: null,
+                          }))
+                        : blocks
+                      ).map((b) => (
                         <button
+                          key={b.id}
                           type="button"
-                          className="w-full rounded-lg border border-border px-3 py-2 text-left transition hover:border-primary/60 hover:bg-surface-2"
-                          onClick={() => openFull(r.id)}
+                          onClick={() => openFull(b.id, b.section?.code)}
+                          className="group relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border p-2.5 text-left transition hover:border-primary/60 hover:bg-surface-2"
+                          title="Tam raporu bu bölümden aç"
                         >
-                          <div className="truncate text-xs font-medium">{r.universityName}</div>
-                          <div className="mt-0.5 text-[10px] text-text-muted">
-                            {r.year} · {r.sectionCount} bölüm
+                          <div className="flex shrink-0 items-center justify-between gap-2">
+                            <span className="truncate text-[10px] font-semibold text-primary">
+                              {b.name} · {b.year}
+                            </span>
+                            <ExpandIcon
+                              size={11}
+                              className="shrink-0 text-text-muted transition group-hover:text-primary"
+                            />
                           </div>
+                          {b.section ? (
+                            <>
+                              <div className="mt-1 shrink-0 truncate text-[10px] font-medium">
+                                {b.section.title}
+                              </div>
+                              <p className="mt-1 min-h-0 flex-1 overflow-hidden whitespace-pre-wrap text-[10px] leading-relaxed text-text-muted">
+                                {b.section.text}
+                              </p>
+                              {/* Kesilen metnin altında yumuşak geçiş */}
+                              <span className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-surface to-transparent group-hover:from-surface-2" />
+                            </>
+                          ) : (
+                            <p className="mt-1 flex min-h-0 flex-1 items-center justify-center text-[10px] text-text-muted">
+                              {loadingPage ? 'Yükleniyor…' : 'Bu bölüm raporda bulunamadı.'}
+                            </p>
+                          )}
                         </button>
-                      </li>
-                    ))}
-                    {activeReports.length === 0 ? (
-                      <li className="rounded-lg border border-dashed border-border p-3 text-[10px] leading-relaxed text-text-muted">
-                        Beyaz listenizdeki üniversitelerin raporu henüz yok.
-                        &quot;Üniversiteler&quot; ile listeyi düzenleyebilirsiniz.
-                      </li>
-                    ) : null}
-                  </ul>
-                )}
-              </div>
+                      ))}
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
+                  {reports.length === 0 ? (
+                    <div className="space-y-3">
+                      {scrape?.running ? (
+                        <div className="rounded-lg border border-border p-3">
+                          <div className="flex items-center justify-between text-[10px]">
+                            <span className="font-medium">
+                              {scrape.phase === 'listing'
+                                ? 'YÖKAK sayfası taranıyor…'
+                                : 'Raporlar indiriliyor…'}
+                            </span>
+                            {scrape.total > 0 ? (
+                              <span className="text-text-muted">
+                                {scrape.current}/{scrape.total} · {scrape.imported} içe aktarıldı
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
+                            <div
+                              className={`h-full rounded-full bg-primary transition-all duration-700 ${
+                                scrape.total === 0 ? 'w-1/4 animate-pulse' : ''
+                              }`}
+                              style={
+                                scrape.total > 0
+                                  ? {
+                                      width: `${Math.round((scrape.current / scrape.total) * 100)}%`,
+                                    }
+                                  : undefined
+                              }
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <p className="text-xs leading-relaxed text-text-muted">
+                            Henüz rapor toplanmadı. Raporlar YÖKAK sitesinden her gece otomatik
+                            indirilir; her üniversitenin yalnızca en güncel raporu tutulur.
+                            Beklemek istemiyorsanız şimdi başlatın:
+                          </p>
+                          <button
+                            type="button"
+                            className="btn-primary !py-2 text-xs"
+                            onClick={startScrape}
+                          >
+                            ⟳ Raporları Şimdi Topla
+                          </button>
+                          {scrape?.phase === 'failed' && scrape.lastError ? (
+                            <p className="text-[10px] text-danger">
+                              Son tarama başarısız: {scrape.lastError}
+                            </p>
+                          ) : scrape?.phase === 'done' && scrape.imported === 0 ? (
+                            <p className="text-[10px] leading-relaxed text-text-muted">
+                              Son tarama rapor bulamadı — YÖKAK sayfa yapısı değişmiş olabilir.
+                            </p>
+                          ) : null}
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {activeReports.map((r) => (
+                        <li key={r.id}>
+                          <button
+                            type="button"
+                            className="w-full rounded-lg border border-border px-3 py-2 text-left transition hover:border-primary/60 hover:bg-surface-2"
+                            onClick={() => openFull(r.id)}
+                          >
+                            <div className="truncate text-xs font-medium">{r.universityName}</div>
+                            <div className="mt-0.5 text-[10px] text-text-muted">
+                              {r.year} · {r.sectionCount} bölüm
+                            </div>
+                          </button>
+                        </li>
+                      ))}
+                      {activeReports.length === 0 ? (
+                        <li className="rounded-lg border border-dashed border-border p-3 text-[10px] leading-relaxed text-text-muted">
+                          Beyaz listenizdeki üniversitelerin raporu henüz yok.
+                          &quot;Üniversiteler&quot; ile listeyi düzenleyebilirsiniz.
+                        </li>
+                      ) : null}
+                    </ul>
+                  )}
+                </div>
+              )}
             </div>
           </motion.aside>
         ) : null}
@@ -550,7 +614,7 @@ export function ReportsPanel({
               </button>
             </div>
           </div>
-          <ul className="mt-2 min-h-0 flex-1 space-y-1 overflow-y-auto rounded-lg border border-border p-2">
+          <ul className="mt-2 min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain rounded-lg border border-border p-2">
             {whitelistMatches.map((r) => {
               const checked = whitelist.includes(r.id);
               return (
@@ -593,7 +657,7 @@ export function ReportsPanel({
         {fullReport ? (
           <div className="flex h-full justify-center">
             <div
-              className="h-full overflow-y-auto rounded-lg border border-border bg-surface-2/40 px-6 py-5"
+              className="h-full overflow-y-auto overscroll-contain rounded-lg border border-border bg-surface-2/40 px-6 py-5"
               style={a4Style}
             >
               {fullReport.sections.slice(0, visibleSections).map((s, i) => (

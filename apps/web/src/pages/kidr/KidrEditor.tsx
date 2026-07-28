@@ -390,7 +390,10 @@ export function KidrEditor({ docId, onBack }: { docId: string; onBack: () => voi
   ] as Array<{ label?: string; action?: () => void | Promise<void>; divider?: boolean }>;
 
   return (
-    <div className="flex min-h-full flex-col">
+    // Masaüstünde sayfa tam ekran yüksekliğinde sabitlenir: editör kendi
+    // içinde kayar, sağdaki rapor paneli de kendi alanında kalır (panelde
+    // kaydırmak ortadaki editörü oynatmasın).
+    <div className="flex min-h-full flex-col lg:h-screen lg:min-h-0 lg:overflow-hidden">
       {/* Üst çubuk — Şablonu Çek solda, Raporları Listele sağda (kullanıcı isteği) */}
       <div className="flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2.5">
         <div className="flex items-center gap-2">
@@ -426,7 +429,10 @@ export function KidrEditor({ docId, onBack }: { docId: string; onBack: () => voi
 
       <div className="flex min-h-0 flex-1">
         {/* Editör */}
-        <div className="relative min-w-0 flex-1 overflow-y-auto" ref={editorWrapRef}>
+        <div
+          className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain"
+          ref={editorWrapRef}
+        >
           <div
             onContextMenu={(e) => {
               // Tarayıcı menüsü değil, tamamen özel menü (§7.2).
