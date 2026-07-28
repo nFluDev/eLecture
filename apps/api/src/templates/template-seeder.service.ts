@@ -406,11 +406,17 @@ export class TemplateSeederService implements OnApplicationBootstrap {
     };
   }
 
-  /** Ham veri tablosu: kimlik/serbest kolonlar dahil mevcut olduğu gibi. */
+  /**
+   * Ham veri tablosu: kimlik/serbest kolonlar dahil mevcut olduğu gibi.
+   * Kırılım ve yıl kolonları başa alınır — grafikten tıklanan kategori bu
+   * tabloda görünür olmalı ki filtreleme uygulanabilsin.
+   */
   private rawTableDef(p: TableProfile): QueryDef {
+    const leading = [p.labelColumn, p.yearColumn].filter((c): c is string => Boolean(c));
+    const columns = [...leading, ...p.columns.filter((c) => !leading.includes(c))].slice(0, 10);
     return {
       table: p.table,
-      select: p.columns.slice(0, 10).map((c) => ({ column: c })),
+      select: columns.map((c) => ({ column: c })),
       limit: 200,
     };
   }

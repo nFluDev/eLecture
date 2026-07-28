@@ -1,6 +1,8 @@
 import { CardGrid } from '../components/cards/CardGrid';
+import { PageFilterBar } from '../components/cards/PageFilterBar';
 import { useAuth } from '../lib/auth';
 import { useDashboard } from '../lib/dashboard';
+import { PageFilterProvider } from '../lib/pageFilter';
 import { useUniversity } from '../lib/university';
 
 /**
@@ -34,9 +36,12 @@ export function HomePage() {
           loading ? (
             <div className="mt-8 h-64 animate-pulse rounded-xl bg-surface-2" />
           ) : homeCategory ? (
-            <div className="mt-6">
-              <CardGrid cards={homeCategory.cards} />
-            </div>
+            <PageFilterProvider cards={homeCategory.cards}>
+              <div className="mt-6">
+                <PageFilterBar />
+                <CardGrid cards={homeCategory.cards} />
+              </div>
+            </PageFilterProvider>
           ) : (
             <div className="mt-8 rounded-xl border border-border bg-surface p-8 text-center">
               <div className="text-3xl">▦</div>

@@ -18,12 +18,19 @@ export function Modal({
   title,
   children,
   wide,
+  noScroll,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
   wide?: boolean;
+  /**
+   * Kaydırmayı içeriğe bırakır: modalın kendi scrollbar'ı çıkmaz. İçinde
+   * zaten kaydırılan bir alan olan modallarda (rapor okuma) iki scrollbar
+   * ve birkaç piksellik gereksiz kaydırma oluşuyordu.
+   */
+  noScroll?: boolean;
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
@@ -42,7 +49,9 @@ export function Modal({
               <motion.div
                 className={`fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] ${
                   wide ? 'max-w-3xl' : 'max-w-md'
-                } -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-2xl focus:outline-none max-h-[85vh] overflow-y-auto`}
+                } -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-2xl focus:outline-none max-h-[85vh] ${
+                  noScroll ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'
+                }`}
                 initial={{ opacity: 0, scale: 0.96, y: 8 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -57,7 +66,7 @@ export function Modal({
                     ✕
                   </Dialog.Close>
                 </div>
-                <div className="mt-4">{children}</div>
+                <div className={`mt-4 ${noScroll ? 'min-h-0 flex-1' : ''}`}>{children}</div>
               </motion.div>
             </Dialog.Content>
           </Dialog.Portal>

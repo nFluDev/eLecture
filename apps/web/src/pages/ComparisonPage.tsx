@@ -2,6 +2,7 @@ import { GRID_ROW_HEIGHT, type DashboardCardItem } from '@akademiq/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router';
 import { CardRenderer } from '../components/cards/CardRenderer';
+import { CheckChip } from '../components/ui/CheckChip';
 import {
   COMPARE_GROUP_COLORS,
   CompareFilterContext,
@@ -32,39 +33,6 @@ function buildGroups(cards: DashboardCardItem[]): CompareGroup[] {
     color: COMPARE_GROUP_COLORS[i % COMPARE_GROUP_COLORS.length],
     cards: groupCards,
   }));
-}
-
-/** Akademiq tarzı renkli checkbox çipi. */
-function CheckChip({
-  label,
-  color,
-  checked,
-  onToggle,
-}: {
-  label: string;
-  color: string;
-  checked: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <label
-      className="flex cursor-pointer select-none items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium transition"
-      style={
-        checked
-          ? { background: `${color}18`, borderColor: `${color}55`, color }
-          : undefined
-      }
-    >
-      <input
-        type="checkbox"
-        className="h-3 w-3 cursor-pointer"
-        style={{ accentColor: color }}
-        checked={checked}
-        onChange={onToggle}
-      />
-      <span className={checked ? '' : 'text-text-muted'}>{label}</span>
-    </label>
-  );
 }
 
 function FilterPanel({

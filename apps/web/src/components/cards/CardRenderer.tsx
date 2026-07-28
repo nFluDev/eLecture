@@ -9,6 +9,8 @@ import type { EChartsOption } from 'echarts';
 import { useEffect, useMemo, useState } from 'react';
 import { useCompareFilter } from '../../lib/compare';
 import { runQuery } from '../../lib/dashboard';
+import { applyYearFilter, usePageFilter } from '../../lib/pageFilter';
+import { CloseIcon, SearchIcon } from '../ui/icons';
 import { EChart } from './EChart';
 
 function formatNumber(value: unknown): string {
@@ -39,42 +41,68 @@ function useCardData(card: DashboardCardItem): {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(card.queryDef));
 
+  // Veri sayfalarındaki yıl seçimi sorguya WHERE olarak iner (varsa).
+  const pageFilter = usePageFilter();
+  const def = useMemo(
+    () => applyYearFilter(card.queryDef, pageFilter),
+    [card.queryDef, pageFilter],
+  );
+  // Sorgu nesnesi her render'da yeniden üretildiği için kimlik değil içerik
+  // izlenir; aksi halde effect sonsuz döngüye girerdi.
+  const defKey = def ? JSON.stringify(def) : '';
+
   useEffect(() => {
-    if (!card.queryDef) {
+    if (!def) {
       setLoading(false);
       return;
     }
     let cancelled = false;
     setLoading(true);
-    runQuery(card.queryDef)
+    runQuery(def)
       .then((r) => !cancelled && (setData(r), setError(null)))
       .catch((e) => !cancelled && setError(e instanceof Error ? e.message : 'Sorgu hatası'))
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
-  }, [card.queryDef]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defKey]);
 
   return { data, error, loading };
+}
+
+/** Kartın kırılım (gruplama) kolonu — grafik tıklamasıyla filtre üretir. */
+function groupColumnOf(card: DashboardCardItem): string | null {
+  return card.queryDef?.groupBy?.[0] ?? card.queryDef?.select[0]?.column ?? null;
 }
 
 function CardFrame({
   title,
   children,
   toolbar,
+  subtitle,
+  banner,
 }: {
   title: string;
   children: React.ReactNode;
   toolbar?: React.ReactNode;
+  /** Başlığın altındaki küçük ipucu satırı. */
+  subtitle?: React.ReactNode;
+  /** Başlık ile içerik arasındaki şerit (aktif filtre çipleri vb.). */
+  banner?: React.ReactNode;
 }) {
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-surface">
       {title || toolbar ? (
         <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2">
-          <h3 className="truncate text-xs font-semibold">{title}</h3>
+          <div className="min-w-0">
+            <h3 className="truncate text-xs font-semibold">{title}</h3>
+            {subtitle}
+          </div>
           {toolbar}
         </div>
       ) : null}
+      {banner}
       <div className="min-h-0 flex-1">{children}</div>
     </div>
   );
@@ -109,9 +137,29 @@ function KpiCard({ card }: { card: DashboardCardItem }) {
 
 // ----- Chart (with per-viewer mode switcher, project.md §11) -----
 
-function buildChartOption(data: QueryResult, mode: ChartMode): EChartsOption {
+/** Seçim dışı kalan noktalar soluklaşır; seçilenler rengini korur (§ filtre UX). */
+const MUTED_ITEM_STYLE = { color: '#94a3b8', opacity: 0.28 };
+
+function seriesData(
+  labels: string[],
+  values: number[],
+  selected: string[],
+): Array<number | { value: number; itemStyle: typeof MUTED_ITEM_STYLE }> {
+  if (selected.length === 0) return values;
+  return values.map((value, i) =>
+    selected.includes(labels[i]) ? value : { value, itemStyle: MUTED_ITEM_STYLE },
+  );
+}
+
+function buildChartOption(
+  data: QueryResult,
+  mode: ChartMode,
+  selected: string[] = [],
+): EChartsOption {
   const [labelCol, ...seriesCols] = data.columns;
-  const labels = data.rows.map((r) => String(r[labelCol] ?? ''));
+  // Etiketler kırpılır: grafik tıklamasından doğan filtre, tablo hücresiyle
+  // birebir eşleşmeli (kaynak veride baştaki/sondaki boşluklar olabiliyor).
+  const labels = data.rows.map((r) => String(r[labelCol] ?? '').trim());
 
   if (mode === 'pie') {
     const valueCol = seriesCols[0] ?? labelCol;
@@ -122,10 +170,15 @@ function buildChartOption(data: QueryResult, mode: ChartMode): EChartsOption {
         {
           type: 'pie',
           radius: ['35%', '65%'],
-          data: data.rows.map((r) => ({
-            name: String(r[labelCol] ?? ''),
-            value: Number(r[valueCol] ?? 0),
-          })),
+          data: data.rows.map((r) => {
+            const name = String(r[labelCol] ?? '').trim();
+            const muted = selected.length > 0 && !selected.includes(name);
+            return {
+              name,
+              value: Number(r[valueCol] ?? 0),
+              ...(muted ? { itemStyle: MUTED_ITEM_STYLE } : {}),
+            };
+          }),
           label: { fontSize: 10 },
         },
       ],
@@ -146,7 +199,11 @@ function buildChartOption(data: QueryResult, mode: ChartMode): EChartsOption {
       type: mode === 'scatter' ? 'scatter' : mode === 'bar' ? 'bar' : 'line',
       areaStyle: mode === 'area' ? {} : undefined,
       smooth: mode === 'line' || mode === 'area',
-      data: data.rows.map((r) => Number(r[col] ?? 0)),
+      data: seriesData(
+        labels,
+        data.rows.map((r) => Number(r[col] ?? 0)),
+        selected,
+      ),
     })),
   };
 }
@@ -184,16 +241,61 @@ function ChartCard({ card }: { card: DashboardCardItem }) {
   const defaultMode = (card.options?.mode as ChartMode) ?? 'bar';
   // Local per-viewer mode; never mutates the template default (project.md §11).
   const [mode, setMode] = useState<ChartMode>(defaultMode);
-  const option = useMemo(() => (data ? buildChartOption(data, mode) : null), [data, mode]);
+
+  // Grafikten tabloya filtreleme: bir çubuğa/dilime tıklamak o kategoriyi
+  // sayfa filtresine ekler. Yıl kırılımlı grafikler hariç — yılın kendi
+  // kutucukları var, ikisi çakışmasın.
+  const pageFilter = usePageFilter();
+  const table = card.queryDef?.table ?? '';
+  const groupColumn = groupColumnOf(card);
+  const selectable = Boolean(
+    pageFilter && table && groupColumn && pageFilter.yearColumns[table] !== groupColumn,
+  );
+  const selected = useMemo(
+    () =>
+      selectable && pageFilter
+        ? pageFilter.selections
+            .filter((s) => s.table === table && s.column === groupColumn)
+            .map((s) => s.value)
+        : [],
+    [selectable, pageFilter, table, groupColumn],
+  );
+
+  const option = useMemo(
+    () => (data ? buildChartOption(data, mode, selected) : null),
+    [data, mode, selected],
+  );
 
   return (
-    <CardFrame title={card.title} toolbar={<ChartModeSwitcher mode={mode} onChange={setMode} />}>
+    <CardFrame
+      title={card.title}
+      toolbar={<ChartModeSwitcher mode={mode} onChange={setMode} />}
+      subtitle={
+        selectable ? (
+          <span className="text-[10px] text-text-muted">
+            Tabloyu filtrelemek için bir {mode === 'pie' ? 'dilime' : 'sütuna'} tıklayın
+          </span>
+        ) : undefined
+      }
+    >
       {loading ? (
         <Skeleton />
       ) : error ? (
         <BrokenBinding message={error} />
       ) : option ? (
-        <EChart option={option} />
+        <EChart
+          option={option}
+          onItemClick={
+            selectable && groupColumn
+              ? (label) =>
+                  pageFilter!.toggleSelection({
+                    table,
+                    column: groupColumn,
+                    value: label.trim(),
+                  })
+              : undefined
+          }
+        />
       ) : (
         <BrokenBinding message="Bu kart henüz bir veri kaynağına bağlanmadı." />
       )}
@@ -208,6 +310,7 @@ function TableCard({ card }: { card: DashboardCardItem }) {
   const [columnOrder, setColumnOrder] = useState<string[] | null>(null);
   const [widths, setWidths] = useState<Record<string, number>>({});
   const [dragCol, setDragCol] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
 
   const columns = useMemo(() => {
     if (!data) return [];
@@ -215,6 +318,81 @@ function TableCard({ card }: { card: DashboardCardItem }) {
     const known = columnOrder.filter((c) => data.columns.includes(c));
     return [...known, ...data.columns.filter((c) => !known.includes(c))];
   }, [data, columnOrder]);
+
+  // Grafiklerden gelen seçimler: aynı tabloya ait ve bu tabloda GÖRÜNEN
+  // kolonlara uygulanabilenler. Birden fazla seçim VEYA (OR) mantığıyla
+  // birleşir — biri bile tutan satır kalır.
+  const pageFilter = usePageFilter();
+  const table = card.queryDef?.table ?? '';
+  const activeFilters = useMemo(
+    () =>
+      (pageFilter?.selections ?? []).filter(
+        (s) => s.table === table && data?.columns.includes(s.column),
+      ),
+    [pageFilter, table, data],
+  );
+
+  const rows = useMemo(() => {
+    let out = data?.rows ?? [];
+    if (activeFilters.length > 0) {
+      out = out.filter((row) =>
+        activeFilters.some((f) => String(row[f.column] ?? '').trim() === f.value),
+      );
+    }
+    const query = search.trim().toLocaleLowerCase('tr');
+    if (query) {
+      // "İçeren" araması: görünen tüm kolonlarda geçen metni arar.
+      out = out.filter((row) =>
+        columns.some((c) => String(row[c] ?? '').toLocaleLowerCase('tr').includes(query)),
+      );
+    }
+    return out;
+  }, [data, activeFilters, search, columns]);
+
+  const searchBox = (
+    <label className="flex shrink-0 items-center gap-1 rounded-md border border-border px-1.5 py-1 focus-within:border-primary/60">
+      <SearchIcon size={11} className="shrink-0 text-text-muted" />
+      <input
+        className="w-20 bg-transparent text-[10px] outline-none placeholder:text-text-muted sm:w-28"
+        placeholder="Ara…"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        aria-label="Tabloda ara"
+      />
+      {search ? (
+        <button
+          type="button"
+          className="shrink-0 text-text-muted transition hover:text-text"
+          onClick={() => setSearch('')}
+          aria-label="Aramayı temizle"
+        >
+          <CloseIcon size={10} />
+        </button>
+      ) : null}
+    </label>
+  );
+
+  const filterBanner =
+    activeFilters.length > 0 ? (
+      <div className="flex flex-wrap items-center gap-1 border-b border-border bg-surface-2/60 px-3 py-1.5">
+        <span className="text-[10px] text-text-muted">Filtre:</span>
+        {activeFilters.map((f) => (
+          <button
+            key={`${f.column}:${f.value}`}
+            type="button"
+            className="flex items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-medium text-primary transition hover:bg-primary/20"
+            onClick={() => pageFilter?.removeSelection(f)}
+            title="Bu filtreyi kaldır"
+          >
+            {f.value}
+            <CloseIcon size={9} />
+          </button>
+        ))}
+        <span className="text-[10px] text-text-muted">
+          · {rows.length} / {data?.rows.length ?? 0} satır
+        </span>
+      </div>
+    ) : null;
 
   function startResize(column: string, startX: number) {
     const startWidth = widths[column] ?? 140;
@@ -230,7 +408,7 @@ function TableCard({ card }: { card: DashboardCardItem }) {
   }
 
   return (
-    <CardFrame title={card.title}>
+    <CardFrame title={card.title} toolbar={data ? searchBox : undefined} banner={filterBanner}>
       {loading ? (
         <Skeleton />
       ) : error ? (
@@ -273,7 +451,7 @@ function TableCard({ card }: { card: DashboardCardItem }) {
               </tr>
             </thead>
             <tbody>
-              {data.rows.map((row, i) => (
+              {rows.map((row, i) => (
                 <tr key={i} className="border-b border-border/60 last:border-0">
                   {columns.map((c) => (
                     <td key={c} className="truncate px-3 py-1.5" style={{ width: widths[c] ?? 140 }}>
@@ -282,6 +460,16 @@ function TableCard({ card }: { card: DashboardCardItem }) {
                   ))}
                 </tr>
               ))}
+              {rows.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={Math.max(1, columns.length)}
+                    className="px-3 py-6 text-center text-[11px] text-text-muted"
+                  >
+                    Filtre veya aramaya uyan kayıt yok.
+                  </td>
+                </tr>
+              ) : null}
             </tbody>
           </table>
         </div>
