@@ -77,16 +77,34 @@ export const config = {
   maxImagesPerUser: num('MAX_IMAGES_PER_USER', 9),
   avatarMaxSize: num('AVATAR_MAX_SIZE', 400),
 
-  groq: {
-    apiKey: str('GROQ_API_KEY', ''),
-    baseUrl: str('GROQ_BASE_URL', 'https://api.groq.com/openai/v1'),
-    model: str('GROQ_MODEL', 'qwen/qwen3-32b'),
-    fallbackModels: str('GROQ_FALLBACK_MODELS', '')
+  /**
+   * Kurum içi AI sağlayıcısı (OpenAI uyumlu). Varsayılan: LM Studio üzerinde
+   * barındırılan Qwen 3.5 9B. Anahtar zorunlu değildir; bulut sağlayıcıya
+   * dönülürse AI_API_KEY tanımlamak yeterlidir.
+   */
+  ai: {
+    apiKey: str('AI_API_KEY', ''),
+    baseUrl: str('AI_BASE_URL', 'http://localhost:1234/v1').replace(/\/+$/, ''),
+    model: str('AI_MODEL', 'qwen/qwen3.5-9b'),
+    fallbackModels: str('AI_FALLBACK_MODELS', '')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean),
-    maxTokens: num('GROQ_MAX_TOKENS', 4096),
-    temperature: num('GROQ_TEMPERATURE', 0.4),
+    // Qwen 3.5 akıl yürütmesi de bu bütçeden harcanır; düşük değerde yanıt
+    // boş dönebiliyor (doğrulandı), bu yüzden bol tutuluyor.
+    maxTokens: num('AI_MAX_TOKENS', 16384),
+    temperature: num('AI_TEMPERATURE', 0.4),
+    /**
+     * KRİTİK: Qwen 3.5 varsayılan olarak uzun uzun akıl yürütüyor ve bütçenin
+     * tamamını buna harcayıp BOŞ içerik dönebiliyor (canlı doğrulandı: 1200
+     * token → 0 karakter cevap). 'none' düşünmeyi tamamen kapatır; aynı
+     * istek 10 sn yerine 0.6 sn'de ve dolu yanıtla döner. Boş bırakılırsa
+     * parametre hiç gönderilmez (diğer sağlayıcılarla uyum için).
+     */
+    reasoningEffort: str('AI_REASONING_EFFORT', 'none'),
+    /** Kendi sunucumuzda kota yok: istekler arası bekleme varsayılan 0. */
+    requestIntervalMs: num('AI_REQUEST_INTERVAL_MS', 0),
+    timeoutMs: num('AI_TIMEOUT_MS', 180000),
   },
 
   uniPool: {

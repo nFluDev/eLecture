@@ -13,7 +13,7 @@ import {
 import type { Response } from 'express';
 import { AuthUser, JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { AccessTokenPayload } from '../auth/auth.service';
-import { GroqService, type ChatMessage } from '../ai/groq.service';
+import { AiService, type ChatMessage } from '../ai/ai.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   Roles,
@@ -35,7 +35,7 @@ const SYSTEM_PROMPT =
 export class KidrController {
   constructor(
     private readonly kidr: KidrService,
-    private readonly groq: GroqService,
+    private readonly ai: AiService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -75,7 +75,7 @@ export class KidrController {
   @HttpCode(200)
   async fix(@Body() body: { text: string }) {
     if (!body.text?.trim()) throw new BadRequestException('Metin boş.');
-    const text = await this.groq.complete([
+    const text = await this.ai.complete([
       { role: 'system', content: SYSTEM_PROMPT },
       {
         role: 'user',
@@ -93,7 +93,7 @@ export class KidrController {
   ) {
     if (!body.text?.trim()) throw new BadRequestException('Metin boş.');
     const section = body.sectionCode ? this.kidr.sectionInfo(body.sectionCode) : null;
-    const analysis = await this.groq.complete([
+    const analysis = await this.ai.complete([
       { role: 'system', content: SYSTEM_PROMPT },
       {
         role: 'user',
@@ -145,7 +145,7 @@ export class KidrController {
     ];
 
     try {
-      await this.groq.streamTo(messages, (chunk) => {
+      await this.ai.streamTo(messages, (chunk) => {
         res.write(`data: ${JSON.stringify({ delta: chunk })}\n\n`);
       });
       res.write('data: [DONE]\n\n');
