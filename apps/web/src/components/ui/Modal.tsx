@@ -49,8 +49,11 @@ export function Modal({
               <motion.div
                 className={`fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] ${
                   wide ? 'max-w-3xl' : 'max-w-md'
-                } -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-2xl focus:outline-none max-h-[85vh] ${
-                  noScroll ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'
+                } -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-2xl focus:outline-none ${
+                  // noScroll'da yükseklik KESİN olmalı: yalnızca max-h ile
+                  // içerideki yüzde/flex zinciri çözülemiyor, içerik kaydırma
+                  // alanı oluşmadan kırpılıyordu.
+                  noScroll ? 'flex h-[85vh] flex-col overflow-hidden' : 'max-h-[85vh] overflow-y-auto'
                 }`}
                 initial={{ opacity: 0, scale: 0.96, y: 8 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -66,7 +69,9 @@ export function Modal({
                     ✕
                   </Dialog.Close>
                 </div>
-                <div className={`mt-4 ${noScroll ? 'min-h-0 flex-1' : ''}`}>{children}</div>
+                <div className={`mt-4 ${noScroll ? 'flex min-h-0 flex-1 flex-col' : ''}`}>
+                  {children}
+                </div>
               </motion.div>
             </Dialog.Content>
           </Dialog.Portal>

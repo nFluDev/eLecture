@@ -579,7 +579,7 @@ export function ReportsPanel({
         title="Gösterilecek Üniversiteler"
         noScroll
       >
-        <div className="flex h-[60vh] flex-col">
+        <div className="flex min-h-0 flex-1 flex-col">
           <p className="text-xs leading-relaxed text-text-muted">
             Seçim yapmazsanız tüm üniversiteler listelenir. Seçtiğinizde yalnızca işaretlediğiniz
             üniversiteler hem listede hem bölüm eşleştirmede görünür.
@@ -655,9 +655,11 @@ export function ReportsPanel({
         noScroll
       >
         {fullReport ? (
-          <div className="flex h-full justify-center">
+          // Satır eksenli kapsayıcı: genişliği a4Style belirler, yüksekliği
+          // stretch ile kapsayıcıdan gelir — kaydırma içeride kalır.
+          <div className="flex min-h-0 flex-1 justify-center">
             <div
-              className="h-full overflow-y-auto overscroll-contain rounded-lg border border-border bg-surface-2/40 px-6 py-5"
+              className="min-h-0 overflow-y-auto overscroll-contain rounded-lg border border-border bg-surface-2/40 px-6 py-5"
               style={a4Style}
             >
               {fullReport.sections.slice(0, visibleSections).map((s, i) => (
