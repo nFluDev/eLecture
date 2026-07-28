@@ -78,6 +78,8 @@ export function ReportsPanel({
   const detailCache = useRef(new Map<string, KidrReportItem>());
   const modalSentinelRef = useRef<HTMLDivElement>(null);
   const pagerRef = useRef<HTMLDivElement>(null);
+  /** Blokta tıklama mı sürükleme mi olduğunu ayırt etmek için basma noktası. */
+  const pressRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     localStorage.setItem(WHITELIST_KEY, JSON.stringify(whitelist));
@@ -222,14 +224,28 @@ export function ReportsPanel({
   }, [mode, sectionCode, pageKey, fetchDetail, sectionOf]);
 
   /**
-   * Tekerlek panelin SAYFASINI çevirir; olay burada tüketildiği için ortadaki
-   * editör hiçbir koşulda kaymaz (scroll chaining engellenir).
+   * Tekerlek önce imlecin altındaki bölüm metnini kaydırır; metin o yönde
+   * sınıra dayandığında (ya da hiç kaymıyorsa) panelin SAYFASINI çevirir.
+   * Sayfa çevirme dalında olay tüketildiği için ortadaki editör hiçbir
+   * koşulda kaymaz; metin kaydırma dalında da overscroll-contain zincirlemeyi
+   * keser.
    */
   useEffect(() => {
     const node = pagerRef.current;
     if (!node || mode !== 'match') return;
     let unlockAt = 0;
     function onWheel(e: WheelEvent) {
+      const target = e.target instanceof Element ? e.target : null;
+      const scroller = target?.closest('[data-section-scroll]') as HTMLElement | null;
+      if (scroller) {
+        const canScroll = scroller.scrollHeight > scroller.clientHeight + 1;
+        const atTop = scroller.scrollTop <= 0;
+        const atBottom =
+          scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+        if (canScroll && ((e.deltaY > 0 && !atBottom) || (e.deltaY < 0 && !atTop))) {
+          return; // metnin kendi kaydırması sürsün
+        }
+      }
       e.preventDefault();
       if (Math.abs(e.deltaY) < 4) return;
       const now = Date.now();
@@ -423,7 +439,8 @@ export function ReportsPanel({
                   {!sectionCode ? (
                     <p className="text-xs leading-relaxed text-text-muted">
                       Editörde bir bölüm başlığına tıklayın; o bölümün diğer üniversitelerdeki
-                      karşılığı burada gösterilir. Tekerlekle üniversiteler arasında gezinin.
+                      karşılığı burada gösterilir. Metin blok içinde kaydırılır; sona
+                      gelindiğinde tekerlek sonraki üniversitelere geçer.
                     </p>
                   ) : activeReports.length === 0 ? (
                     <p className="text-xs text-text-muted">
@@ -445,11 +462,34 @@ export function ReportsPanel({
                           }))
                         : blocks
                       ).map((b) => (
-                        <button
+                        <div
                           key={b.id}
-                          type="button"
-                          onClick={() => openFull(b.id, b.section?.code)}
-                          className="group relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border p-2.5 text-left transition hover:border-primary/60 hover:bg-surface-2"
+                          role="button"
+                          tabIndex={0}
+                          onPointerDown={(e) => {
+                            pressRef.current = { x: e.clientX, y: e.clientY };
+                          }}
+                          onClick={(e) => {
+                            // Metin seçme / kaydırma çubuğu sürükleme yanlışlıkla
+                            // modalı açmasın: imleç kaydıysa tıklama sayılmaz.
+                            const start = pressRef.current;
+                            pressRef.current = null;
+                            if (
+                              start &&
+                              (Math.abs(e.clientX - start.x) > 4 ||
+                                Math.abs(e.clientY - start.y) > 4)
+                            ) {
+                              return;
+                            }
+                            openFull(b.id, b.section?.code);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              openFull(b.id, b.section?.code);
+                            }
+                          }}
+                          className="group flex min-h-0 flex-1 cursor-pointer flex-col overflow-hidden rounded-lg border border-border p-2.5 text-left transition hover:border-primary/60 hover:bg-surface-2"
                           title="Tam raporu bu bölümden aç"
                         >
                           <div className="flex shrink-0 items-center justify-between gap-2">
@@ -466,18 +506,21 @@ export function ReportsPanel({
                               <div className="mt-1 shrink-0 truncate text-[10px] font-medium">
                                 {b.section.title}
                               </div>
-                              <p className="mt-1 min-h-0 flex-1 overflow-hidden whitespace-pre-wrap text-[10px] leading-relaxed text-text-muted">
+                              {/* Metin blok içinde kendi başına kaydırılabilir;
+                                  sınıra gelince tekerlek sayfayı çevirir. */}
+                              <p
+                                data-section-scroll
+                                className="mt-1 min-h-0 flex-1 select-text overflow-y-auto overscroll-contain whitespace-pre-wrap pr-1 text-[10px] leading-relaxed text-text-muted"
+                              >
                                 {b.section.text}
                               </p>
-                              {/* Kesilen metnin altında yumuşak geçiş */}
-                              <span className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-surface to-transparent group-hover:from-surface-2" />
                             </>
                           ) : (
                             <p className="mt-1 flex min-h-0 flex-1 items-center justify-center text-[10px] text-text-muted">
                               {loadingPage ? 'Yükleniyor…' : 'Bu bölüm raporda bulunamadı.'}
                             </p>
                           )}
-                        </button>
+                        </div>
                       ))}
                     </>
                   )}
