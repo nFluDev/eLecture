@@ -38,7 +38,7 @@ export function AuthLayout({
           </p>
         </div>
         <div className="hidden text-xs text-white/40 lg:block">
-          TÜBİTAK 1005 Projesi — RTEÜ Ardeşen MYO
+          Proje devam etmiyor
         </div>
       </div>
 

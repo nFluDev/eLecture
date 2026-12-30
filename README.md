@@ -2,6 +2,8 @@
 
 **Yapay zekâ destekli, çok kiracılı kalite yönetim platformu.** Üniversitelerin kalite verilerini panolara dönüştürmesi ve YÖKAK Kurum İç Değerlendirme Raporu'nu (KİDR) ekipçe yazması için geliştirilmiştir.
 
+> **Not:** Bu proje devam etmiyor. Kaynak kod inceleme amacıyla yayındadır; destek veya güncelleme beklemeyin.
+
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
 ![NestJS](https://img.shields.io/badge/NestJS-11-E0234E?logo=nestjs&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
