@@ -36,7 +36,7 @@
     "lib0": "^0.2.117",
     "multer": "^2.2.0",
     "node-unrar-js": "^2.0.2",
-    "nodemailer": "^6.9.16",
+    "nodemailer": "^11.4.1",
     "pdf-parse": "^2.4.5",
     "pg": "^8.13.1",
     "reflect-metadata": "^0.2.2",
