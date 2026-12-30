@@ -10,7 +10,7 @@ import {
 } from 'react';
 
 // Custom toast system — legacy browser dialogs (alert/confirm/prompt) are
-// forbidden project-wide (project.md §10).
+// forbidden project-wide.
 
 export type ToastKind = 'success' | 'error' | 'info';
 

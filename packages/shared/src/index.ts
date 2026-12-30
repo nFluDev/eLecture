@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // AkademiQ shared types, DTO contracts and constants.
-// UI language is Turkish; identifiers are English (see project.md §18).
+// UI language is Turkish; identifiers are English.
 // ---------------------------------------------------------------------------
 
 // ----- Roles -----
@@ -15,7 +15,7 @@ export const ROLE_LABELS_TR: Record<MembershipRole, string> = {
   PARTICIPANT: 'Katılımcı',
 };
 
-/** Roles that MANAGE university data (import, builder, members — §4). */
+/** Roles that MANAGE university data (import, builder, members). */
 export const DATA_ROLES: readonly MembershipRole[] = ['ADMIN', 'EDITOR'];
 
 /** Roles that may VIEW published dashboards/comparison (member included). */
@@ -60,7 +60,7 @@ export interface MembershipSummary {
   universityId: string;
   universityName: string;
   role: MembershipRole;
-  /** KIDR editor entitlement of this university (project.md §7.1). */
+  /** KIDR editor entitlement of this university. */
   kidrEnabled: boolean;
 }
 
@@ -240,7 +240,7 @@ export interface QuerySelect {
   column: string;
   agg?: QueryAgg;
   alias?: string;
-  /** Cast TEXT column to numeric at query time (project.md §20). */
+  /** Cast TEXT column to numeric at query time. */
   castNumeric?: boolean;
 }
 
@@ -306,7 +306,7 @@ export interface CardLayout {
   h: number;
 }
 
-/** High-resolution builder grid (project.md §11). */
+/** High-resolution builder grid. */
 export const GRID_COLUMNS = 48;
 export const GRID_ROW_HEIGHT = 24;
 
@@ -362,7 +362,7 @@ export interface KidrReportListItem {
   sectionCount: number;
 }
 
-// ----- KIDR template structure (YÖKAK standard A/B/C/D, project.md §7.2) -----
+// ----- KIDR template structure (YÖKAK standard A/B/C/D) -----
 
 export interface KidrTemplateSection {
   code: string;

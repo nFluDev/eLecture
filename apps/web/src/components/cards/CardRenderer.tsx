@@ -19,7 +19,7 @@ function formatNumber(value: unknown): string {
   return n.toLocaleString('tr-TR', { maximumFractionDigits: 2 });
 }
 
-/** Elegant in-card message for missing/broken data bindings (project.md §11). */
+/** Elegant in-card message for missing/broken data bindings. */
 function BrokenBinding({ message }: { message?: string }) {
   return (
     <div className="flex h-full min-h-24 flex-col items-center justify-center gap-1.5 p-4 text-center">
@@ -135,9 +135,9 @@ function KpiCard({ card }: { card: DashboardCardItem }) {
   );
 }
 
-// ----- Chart (with per-viewer mode switcher, project.md §11) -----
+// ----- Chart (with per-viewer mode switcher) -----
 
-/** Seçim dışı kalan noktalar soluklaşır; seçilenler rengini korur (§ filtre UX). */
+/** Seçim dışı kalan noktalar soluklaşır; seçilenler rengini korur (filtre UX). */
 const MUTED_ITEM_STYLE = { color: '#94a3b8', opacity: 0.28 };
 
 function seriesData(
@@ -239,7 +239,7 @@ function ChartModeSwitcher({
 function ChartCard({ card }: { card: DashboardCardItem }) {
   const { data, error, loading } = useCardData(card);
   const defaultMode = (card.options?.mode as ChartMode) ?? 'bar';
-  // Local per-viewer mode; never mutates the template default (project.md §11).
+  // Local per-viewer mode; never mutates the template default.
   const [mode, setMode] = useState<ChartMode>(defaultMode);
 
   // Grafikten tabloya filtreleme: bir çubuğa/dilime tıklamak o kategoriyi
@@ -480,7 +480,7 @@ function TableCard({ card }: { card: DashboardCardItem }) {
   );
 }
 
-// ----- Compare cards (locked Karşılaştır category, project.md §12) -----
+// ----- Compare cards (locked Karşılaştır category) -----
 
 /** Shared shape: first select = year-like label, last select = value. */
 function CompareKpiCard({ card }: { card: DashboardCardItem }) {
@@ -495,7 +495,7 @@ function CompareKpiCard({ card }: { card: DashboardCardItem }) {
     () => (data && labelCol ? data.rows.map((r) => String(r[labelCol] ?? '')).sort() : []),
     [data, labelCol],
   );
-  // Live option list — new DB values appear automatically (project.md §11).
+  // Live option list — new DB values appear automatically.
   useEffect(() => {
     if (years.length > 0 && selected.size === 0) {
       setSelected(new Set(years.slice(-2)));

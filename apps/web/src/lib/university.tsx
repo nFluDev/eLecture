@@ -16,7 +16,7 @@ const STORAGE_KEY = 'akademiq-active-university';
 interface UniversityContextValue {
   memberships: MembershipSummary[];
   active: MembershipSummary | null;
-  /** Whether the switcher is locked (single membership, project.md §3.3). */
+  /** Whether the switcher is locked (single membership). */
   locked: boolean;
   role: MembershipRole | null;
   /** Management rights: import, builder, members (admin + editor). */

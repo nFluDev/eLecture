@@ -29,7 +29,7 @@ import { PrismaService } from '../prisma/prisma.service';
 const MAX_RECORDING_BYTES = Number(process.env.MAX_RECORDING_MB ?? 2048) * 1024 * 1024;
 
 /**
- * Session recordings (project.md §9): recorded CLIENT-side (MediaRecorder)
+ * Session recordings: recorded CLIENT-side (MediaRecorder)
  * and uploaded in chunks; the server only stores files under RECORDINGS_DIR
  * and metadata in the app DB.
  */
@@ -42,7 +42,7 @@ export class RecordingsController {
   ) {}
 
   private filePath(recordingId: string): string {
-    // ID'ler cuid üretimidir; yol birleşimi kullanıcı girdisi içermez (§15).
+    // ID'ler cuid üretimidir; yol birleşimi kullanıcı girdisi içermez.
     return join(config.recordingsDir, `${recordingId}.webm`);
   }
 
@@ -169,7 +169,7 @@ export class RecordingsController {
     createReadStream(path).pipe(res);
   }
 
-  /** "Katılımcılarla paylaş" (§9): recording lands on chosen users' pages. */
+  /** "Katılımcılarla paylaş": recording lands on chosen users' pages. */
   @Post(':id/share')
   @HttpCode(200)
   async share(

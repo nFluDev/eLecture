@@ -37,7 +37,7 @@ export class TemplatesController {
 
   /**
    * The active published template. Viewers refetch when publishedVersion
-   * changes (F5 / navigation — project.md §20). Members may view.
+   * changes (F5 / navigation). Members may view.
    */
   @Roles('ADMIN', 'EDITOR', 'MEMBER')
   @Get('published')

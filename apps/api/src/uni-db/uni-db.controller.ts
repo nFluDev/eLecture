@@ -83,7 +83,7 @@ export class UniDbController {
     return this.uniDb.listColumns(ctx.universityId, name);
   }
 
-  /** Test amaçlı temizlik uçları — yalnızca admin (project.md ek istek). */
+  /** Test amaçlı temizlik uçları — yalnızca admin. */
   @Roles('ADMIN')
   @Delete('tables/:name')
   @HttpCode(200)

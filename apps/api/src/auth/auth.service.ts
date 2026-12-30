@@ -83,7 +83,7 @@ export class AuthService {
     });
 
     // Invitation flow: registering through an invite link binds the account
-    // to the inviting university automatically (project.md §4).
+    // to the inviting university automatically.
     if (dto.inviteToken) {
       await this.acceptInvitation(user.id, email, dto.inviteToken);
     } else if (dto.universityId) {

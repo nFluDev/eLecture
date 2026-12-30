@@ -69,7 +69,7 @@ export class KidrController {
     return { message: 'Doküman silindi.' };
   }
 
-  // ----- AI commands (right-click menu, project.md §7.2) -----
+  // ----- AI commands (right-click menu) -----
 
   @Post('ai/fix')
   @HttpCode(200)
@@ -105,7 +105,7 @@ export class KidrController {
     return { analysis };
   }
 
-  /** Section fill with SSE streaming (economical context, §6/§20). */
+  /** Section fill with SSE streaming (economical context). */
   @Post('ai/fill')
   async fill(
     @UniContext() ctx: UniversityContext,

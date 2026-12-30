@@ -44,7 +44,7 @@ export class TemplatesService {
     return templates.map((t) => ({ ...t, updatedAt: t.updatedAt.toISOString() }));
   }
 
-  /** Every template ships with the locked Home + Compare categories (§11). */
+  /** Every template ships with the locked Home + Compare categories. */
   async create(universityId: string, createdById: string, name: string) {
     const template = await this.prisma.dashboardTemplate.create({
       data: {
@@ -111,7 +111,7 @@ export class TemplatesService {
     await this.prisma.dashboardTemplate.delete({ where: { id } });
   }
 
-  /** Single published template per university (§11): unpublish the rest. */
+  /** Single published template per university: unpublish the rest. */
   async publish(universityId: string, id: string, actorId: string) {
     await this.assertTemplate(universityId, id);
     await this.prisma.$transaction([
@@ -156,7 +156,7 @@ export class TemplatesService {
   async renameCategory(universityId: string, categoryId: string, name: string) {
     const category = await this.assertCategory(universityId, categoryId);
     this.assertNotDefault(category.template);
-    // Locked categories keep their names but may be reordered (§11).
+    // Locked categories keep their names but may be reordered.
     if (category.kind !== 'CUSTOM') {
       throw new ForbiddenException('Kilitli kategorilerin adı değiştirilemez.');
     }
@@ -257,7 +257,7 @@ export class TemplatesService {
     await this.prisma.dashboardCard.delete({ where: { id: cardId } });
   }
 
-  // ----- Ownership checks (tenant isolation, §3.3) -----
+  // ----- Ownership checks (tenant isolation) -----
 
   /** Varsayılan şablon sistem malıdır: içeriği yalnızca senkronla değişir. */
   private assertNotDefault(template: { isDefault: boolean }) {

@@ -2,7 +2,7 @@ import { GRID_COLUMNS, GRID_ROW_HEIGHT, type DashboardCardItem } from '@akademiq
 import { motion } from 'framer-motion';
 import { CardRenderer } from './CardRenderer';
 
-/** Kartlar için hafif, sıralı giriş animasyonu (§14 — ölçülü). */
+/** Kartlar için hafif, sıralı giriş animasyonu (ölçülü). */
 const cardMotion = (index: number) => ({
   initial: { opacity: 0, y: 10 },
   animate: { opacity: 1, y: 0 },
@@ -10,8 +10,8 @@ const cardMotion = (index: number) => ({
 });
 
 /**
- * Read-only high-resolution grid renderer (project.md §11). On small screens
- * the grid collapses to a single column for flawless mobile behavior (§14).
+ * Read-only high-resolution grid renderer. On small screens
+ * the grid collapses to a single column for flawless mobile behavior.
  */
 export function CardGrid({ cards }: { cards: DashboardCardItem[] }) {
   if (cards.length === 0) {

@@ -27,7 +27,7 @@ interface Room {
 }
 
 /**
- * Collaborative editing backend for the KIDR editor (project.md §7.4):
+ * Collaborative editing backend for the KIDR editor:
  * y-websocket compatible sync + awareness over a raw ws server at /yjs.
  * Document state persists into kidr_documents.ydoc (debounced).
  */
@@ -113,7 +113,7 @@ export function attachYjsServer(server: Server, prisma: PrismaService): void {
       });
       if (!document) throw new Error('doc-not-found');
       if (document.universityId) {
-        // WS connections re-verify membership too (project.md §15).
+        // WS connections re-verify membership too.
         const membership = await prisma.membership.findUnique({
           where: {
             userId_universityId: {

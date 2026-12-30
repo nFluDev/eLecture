@@ -2,7 +2,7 @@ import type { UniversityListItem } from '@akademiq/shared';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-/** Searchable university picker (202 universities, project.md §4). */
+/** Searchable university picker (202 universities). */
 export function UniversityPicker({
   universities,
   value,

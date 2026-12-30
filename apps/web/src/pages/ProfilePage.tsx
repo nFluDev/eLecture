@@ -125,7 +125,7 @@ export function ProfilePage() {
               >
                 <img src={p.url} alt="" className="h-full w-full object-cover" />
               </button>
-              {/* Sil butonu: hover'da arka plan animasyonla kırmızıya döner (project.md §13) */}
+              {/* Sil butonu: hover'da arka plan animasyonla kırmızıya döner */}
               <motion.button
                 type="button"
                 onClick={() => deletePhoto(p.id)}
@@ -189,7 +189,7 @@ export function ProfilePage() {
         </form>
       </section>
 
-      {/* Şifre değiştirme (project.md §13) */}
+      {/* Şifre değiştirme */}
       <section className="mt-4 rounded-xl border border-border bg-surface p-5">
         <h2 className="text-sm font-semibold">Şifre Değiştir</h2>
         <form onSubmit={savePassword} className="mt-4 space-y-4">

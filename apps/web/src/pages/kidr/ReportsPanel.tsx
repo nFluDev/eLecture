@@ -41,7 +41,7 @@ function readWhitelist(): string[] {
 }
 
 /**
- * Other universities' latest KIDR reports (project.md §7.3).
+ * Other universities' latest KIDR reports.
  * - Toolbar'daki "Raporları Listele" ile açılır (controlled).
  * - İki mod: "Tüm Raporlar" (liste) ve "Bölüm Eşleştir" (editörde tıklanan
  *   bölümün diğer üniversitelerdeki karşılığı).

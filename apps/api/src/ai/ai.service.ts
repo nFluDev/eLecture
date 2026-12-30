@@ -7,7 +7,7 @@ export interface ChatMessage {
 }
 
 /**
- * Kurum içi AI istemcisi (OpenAI uyumlu chat completions, project.md §6).
+ * Kurum içi AI istemcisi (OpenAI uyumlu chat completions).
  * Varsayılan sağlayıcı LM Studio üzerinde barındırılan Qwen 3.5 9B'dir.
  *
  * Bu sunucu, akıl yürütmeyi AYRI bir alanda döndürür: `reasoning_content`

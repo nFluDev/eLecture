@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 
-// Custom modal system — legacy browser dialogs are forbidden (project.md §10).
+// Custom modal system — legacy browser dialogs are forbidden.
 
 export function Modal({
   open,

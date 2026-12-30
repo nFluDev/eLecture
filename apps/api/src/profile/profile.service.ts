@@ -64,7 +64,6 @@ export class ProfileService {
   /**
    * Resize + compress (sharp → WebP) and dedup by SHA-256: re-uploading the
    * same photo re-activates the existing record instead of creating a new one
-   * (project.md §13).
    */
   async uploadPhoto(userId: string, buffer: Buffer): Promise<PhotoItem> {
     let processed: Buffer;

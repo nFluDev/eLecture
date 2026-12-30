@@ -186,7 +186,7 @@ export function RecordingsPage() {
         ) : null}
       </Modal>
 
-      {/* Paylaşım — katılımcı seç veya tümünü seç (§9) */}
+      {/* Paylaşım — katılımcı seç veya tümünü seç */}
       <Modal open={shareFor !== null} onClose={() => setShareFor(null)} title="Kaydı Paylaş">
         {members.length === 0 ? (
           <p className="text-sm text-text-muted">Paylaşılabilecek üye bulunamadı.</p>

@@ -46,7 +46,7 @@ export class MembersService {
     email: string,
     role: 'EDITOR' | 'MEMBER' | 'PARTICIPANT' = 'PARTICIPANT',
   ): Promise<{ message: string }> {
-    // Only admins may grant the editor role (project.md §4).
+    // Only admins may grant the editor role.
     if (role === 'EDITOR' && ctx.role !== 'ADMIN') {
       throw new ForbiddenException('Editör rolü yalnızca admin tarafından verilebilir.');
     }
@@ -65,7 +65,7 @@ export class MembersService {
       if (existingMembership) {
         throw new ConflictException('Bu kullanıcı zaten üniversitenin üyesi.');
       }
-      // Registered account → bind directly + notify (project.md §4).
+      // Registered account → bind directly + notify.
       await this.prisma.membership.create({
         data: { userId: existingUser.id, universityId: ctx.universityId, role },
       });
@@ -161,7 +161,7 @@ export class MembersService {
       where: { userId_universityId: { userId, universityId: ctx.universityId } },
     });
     if (!membership) throw new NotFoundException('Üyelik bulunamadı.');
-    // Admin memberships are managed exclusively from the CLI (project.md §4).
+    // Admin memberships are managed exclusively from the CLI.
     if (membership.role === 'ADMIN') {
       throw new ForbiddenException('Admin üyeliği web arayüzünden kaldırılamaz.');
     }

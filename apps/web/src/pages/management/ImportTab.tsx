@@ -42,7 +42,7 @@ export function ImportTab() {
 
   useEffect(load, [load]);
 
-  // Aktif import varken canlı ilerleme için kısa aralıklı polling (project.md §5).
+  // Aktif import varken canlı ilerleme için kısa aralıklı polling.
   useEffect(() => {
     if (!batches.some((b) => isActive(b.status))) return;
     const interval = setInterval(load, 2000);

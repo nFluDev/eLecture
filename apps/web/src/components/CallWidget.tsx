@@ -22,14 +22,14 @@ function PeerAudio({ peer }: { peer: CallPeer }) {
       <div className="truncate text-[10px] font-medium">{peer.name}</div>
       <audio ref={audioRef} autoPlay />
       {hasVideo ? (
-        // Katılımcılar paylaşımı yalnızca video akışı olarak izler (§8)
+        // Katılımcılar paylaşımı yalnızca video akışı olarak izler
         <video ref={videoRef} autoPlay playsInline className="mt-1.5 w-full rounded-md bg-black" />
       ) : null}
     </div>
   );
 }
 
-/** Floating in-call panel + incoming call modal + member picker (§8). */
+/** Floating in-call panel + incoming call modal + member picker. */
 export function CallWidget() {
   const { user } = useAuth();
   const { canSeeData } = useUniversity();
@@ -176,7 +176,7 @@ export function CallWidget() {
                         onClick={() =>
                           call.setShareModeLive(call.shareMode === 'site' ? 'page' : 'site')
                         }
-                        title="Yayın sırasında mod değiştir (§8)"
+                        title="Yayın sırasında mod değiştir"
                       >
                         ⇄ {call.shareMode === 'site' ? 'Tüm site' : 'Bu sayfa'}
                       </button>

@@ -22,7 +22,7 @@ const MIN_W = 6;
 const MIN_H = 4;
 
 /**
- * Builder canvas (project.md §11): cards move by dragging their inner area and
+ * Builder canvas: cards move by dragging their inner area and
  * resize from all four edges. Everything snaps to the high-resolution grid.
  */
 export function BuilderGrid({
@@ -139,7 +139,7 @@ export function BuilderGrid({
             style={styleFor(layout)}
             className={`group transition-shadow ${isDragging ? 'z-20 opacity-90 shadow-2xl' : ''}`}
           >
-            {/* Taşıma: kartın iç alanından (kenarlar resize'a ayrılmıştır, §11) */}
+            {/* Taşıma: kartın iç alanından (kenarlar resize'a ayrılmıştır) */}
             <div
               className="absolute inset-1.5 z-10 cursor-grab active:cursor-grabbing"
               onPointerDown={(e) => beginDrag(card, 'move', e)}

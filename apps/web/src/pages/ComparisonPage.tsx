@@ -63,7 +63,7 @@ function FilterPanel({
 }
 
 /**
- * Comparison screen (project.md §12): the published template's locked
+ * Comparison screen: the published template's locked
  * "Karşılaştır" category, filtered by the akademiq-style year and category
  * checkbox bars. Year options always come from live DISTINCT queries — never
  * hand-typed lists.

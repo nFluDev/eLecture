@@ -48,9 +48,9 @@ export class KidrReportsController {
   }
 
   /**
-   * Manual PDF upload — the fallback path of the scraper (§7.3).
+   * Manual PDF upload — the fallback path of the scraper.
    * kidr_reports is a GLOBAL shared table; to prevent cross-tenant data
-   * poisoning this is limited to admins (grantable only from the CLI, §4).
+   * poisoning this is limited to admins (grantable only from the CLI).
    */
   @Roles('ADMIN')
   @Post('upload')

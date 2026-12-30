@@ -10,14 +10,13 @@ const MAX_LIMIT = 5000;
  * Compiles a stored card query definition into a parameterized SQL statement.
  * Every identifier is checked against the live schema (allow-list) and every
  * value travels as a bind parameter — raw SQL never comes from the client
- * (project.md §11, §15).
  */
 @Injectable()
 export class QueryService {
   constructor(private readonly uniDb: UniDbService) {}
 
   /**
-   * All imported columns are TEXT (project.md §20); numeric views apply a safe
+   * All imported columns are TEXT; numeric views apply a safe
    * cast at query time. Non-numeric texts become NULL instead of erroring.
    */
   private castExpr(column: string, castNumeric?: boolean): string {
@@ -31,7 +30,7 @@ export class QueryService {
     const liveColumns = new Set(await this.uniDb.listColumns(universityId, def.table));
     const assertColumn = (column: string) => {
       if (!liveColumns.has(column)) {
-        // Rebind state for removed tables/columns (project.md §11).
+        // Rebind state for removed tables/columns.
         throw new BadRequestException(`Veri kaynağı bulunamadı: ${def.table}.${column}`);
       }
     };
@@ -112,7 +111,7 @@ export class QueryService {
   }
 
   /**
-   * Live option lists (project.md §11): e.g. year checkboxes come from
+   * Live option lists: e.g. year checkboxes come from
    * DISTINCT values of the bound column, never hand-typed.
    */
   async distinct(universityId: string, table: string, column: string): Promise<string[]> {

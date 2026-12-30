@@ -131,7 +131,7 @@ interface SaveInput {
 }
 
 /**
- * Data binding UI (project.md §11): the editor picks a live table, sees its
+ * Data binding UI: the editor picks a live table, sees its
  * columns with a sample preview (first 2 rows), and binds card fields to
  * columns. The result is always a safe query definition — never raw SQL.
  */
@@ -509,7 +509,7 @@ export function CardConfigModal({
               </select>
             </div>
 
-            {/* Örnek veri önizlemesi — editör neyi bağladığını görür (§11) */}
+            {/* Örnek veri önizlemesi — editör neyi bağladığını görür */}
             {preview && preview.rows.length > 0 ? (
               <div className="overflow-x-auto rounded-lg border border-border">
                 <table className="w-full text-[11px]">

@@ -14,7 +14,7 @@ interface KidrDocListItem {
 }
 
 /**
- * KIDR editor entry (project.md §7): a global page reachable from anywhere;
+ * KIDR editor entry: a global page reachable from anywhere;
  * gated by the per-university entitlement flag.
  */
 export function KidrPage() {

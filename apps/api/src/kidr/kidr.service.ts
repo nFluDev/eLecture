@@ -11,7 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { UniDbService, quoteIdent } from '../uni-db/uni-db.service';
 import type { TenantRequest } from '../tenancy/university-context.guard';
 
-/** KIDR is a separately sold module — per-university feature flag (§7.1). */
+/** KIDR is a separately sold module — per-university feature flag. */
 @Injectable()
 export class KidrEntitlementGuard implements CanActivate {
   constructor(private readonly prisma: PrismaService) {}
@@ -89,7 +89,7 @@ export class KidrService {
     await this.prisma.kidrDocument.delete({ where: { id } });
   }
 
-  // ----- AI context assembly (economical, project.md §6) -----
+  // ----- AI context assembly (economical) -----
 
   sectionInfo(code: string) {
     return KIDR_TEMPLATE.find((s) => s.code === code) ?? null;
@@ -117,7 +117,7 @@ export class KidrService {
     }
   }
 
-  /** The SAME section from other universities' latest reports (§7.2). */
+  /** The SAME section from other universities' latest reports. */
   async otherReportsSection(code: string, excludeName?: string): Promise<string> {
     const reports = await this.prisma.kidrReport.findMany({
       orderBy: { year: 'desc' },

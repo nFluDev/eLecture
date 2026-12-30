@@ -87,7 +87,7 @@ export class ImportService {
       data: { universityId, userId, sourceName: fileName, status: 'PENDING' },
     });
     // Fire-and-forget: progress is tracked on the batch record and polled by
-    // the UI (project.md §5).
+    // the UI.
     void this.process(batch.id, universityId, fileName, buffer, year || undefined).catch(async (e) => {
       this.logger.error(`Import ${batch.id} beklenmeyen hata: ${e}`);
       await this.prisma.importBatch.update({
@@ -115,7 +115,6 @@ export class ImportService {
     });
 
     // Collect Excel files from any folder depth; everything else is ignored
-    // (project.md §5).
     const excels = await this.collectExcels(fileName, buffer, 0);
     if (excels.length === 0) {
       await this.prisma.importBatch.update({
@@ -221,7 +220,7 @@ export class ImportService {
    * data rows (dropped by sample-row cleaning) or a cover sheet as the first
   //  * sheet. We walk the sheets in order and per sheet try the strict options
    * first, then with sample-row cleaning off — the first non-empty result
-   * wins. All conversion still goes through excelToJson (project.md §20);
+   * wins. All conversion still goes through excelToJson;
    * only its documented options are varied.
    */
   private convertExcel(file: ExtractedFile): Array<Record<string, unknown>> {
@@ -274,7 +273,7 @@ export class ImportService {
     return [];
   }
 
-  /** Rejects entries attempting path traversal (zip-slip, project.md §5). */
+  /** Rejects entries attempting path traversal (zip-slip). */
   private isSafeEntryPath(entryPath: string): boolean {
     const normalized = entryPath.split('\\').join('/');
     return (
@@ -377,7 +376,7 @@ export class ImportService {
     while (usedTables.has(table)) table = `${table}_x`.slice(0, 63);
     usedTables.add(table);
 
-    // Columns from JSON keys; every column is TEXT (project.md §20).
+    // Columns from JSON keys; every column is TEXT.
     const sourceKeys = Object.keys(rows[0]);
     const columnMap = new Map<string, string>(); // source key → safe ident
     const seen = new Set<string>();

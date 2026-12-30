@@ -29,7 +29,7 @@ type ClientMessage =
   | { type: 'ping' };
 
 /**
- * Site-wide signaling backbone (project.md §8): presence, call invites,
+ * Site-wide signaling backbone: presence, call invites,
  * WebRTC mesh signaling (offer/answer/ice via `signal`), room chat and
  * screen-share mode announcements. JWT verified at upgrade; membership is
  * not room-scoped here because calls are user-to-user across the site,
@@ -42,7 +42,7 @@ export function attachRtcServer(server: Server, prisma: PrismaService): void {
   const peers = new Map<string, Peer>();
   /** roomId → Set<connectionId> */
   const rooms = new Map<string, Set<string>>();
-  /** roomId → call_logs.id — arama geçmişi kalıcılığı (§8). */
+  /** roomId → call_logs.id — arama geçmişi kalıcılığı. */
   const roomCalls = new Map<string, string>();
   let nextConnId = 1;
 
@@ -219,7 +219,7 @@ export function attachRtcServer(server: Server, prisma: PrismaService): void {
           }
 
           case 'invite': {
-            // Çevrimiçi tüm sekmelere davet ilet; bildirim de düş (§8).
+            // Çevrimiçi tüm sekmelere davet ilet; bildirim de düş.
             let delivered = false;
             for (const [, p] of peers) {
               if (p.userId === message.toUserId) {

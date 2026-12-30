@@ -28,7 +28,7 @@ interface PoolEntry {
 
 /**
  * Dynamic connection registry for each university's own Postgres server
- * (project.md §3.2): one pool per university, closed after idle timeout.
+ * One pool per university, closed after idle timeout.
  */
 @Injectable()
 export class UniDbService implements OnModuleDestroy {
@@ -63,7 +63,7 @@ export class UniDbService implements OnModuleDestroy {
     }
   }
 
-  /** SSRF guard: only postgres schemes are accepted (project.md §15). */
+  /** SSRF guard: only postgres schemes are accepted. */
   assertPostgresUrl(url: string): void {
     let parsed: URL;
     try {
@@ -100,7 +100,7 @@ export class UniDbService implements OnModuleDestroy {
           universityId,
           userId: actorId,
           action: 'UNI_DB_CONFIG_CHANGED',
-          // The URL itself is never written to logs (project.md §15).
+          // The URL itself is never written to logs.
           details: { redacted: this.redactUrl(url) },
         },
       }),
@@ -178,7 +178,7 @@ export class UniDbService implements OnModuleDestroy {
     return pool;
   }
 
-  // ----- Browsing (admin/editor panel, project.md §3.2) -----
+  // ----- Browsing (admin/editor panel) -----
 
   async listTables(universityId: string): Promise<DbTableInfo[]> {
     const pool = await this.getPool(universityId);

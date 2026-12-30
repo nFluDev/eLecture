@@ -28,7 +28,7 @@ export interface TenantRequest extends AuthenticatedRequest {
 }
 
 /**
- * Tenant isolation core (project.md §3.3): every request carries an active
+ * Tenant isolation core: every request carries an active
  * university via the X-University-Id header. Membership and role are verified
  * against the database ON EVERY REQUEST — never trusted from the client.
  * Must run after JwtAuthGuard.

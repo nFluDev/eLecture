@@ -22,7 +22,7 @@ export function ManagementPage() {
   const { canSeeData, active } = useUniversity();
   const [tab, setTab] = useState<TabKey>('members');
 
-  // Katılımcılar hiçbir üniversite verisi göremez (project.md §4).
+  // Katılımcılar hiçbir üniversite verisi göremez.
   if (!canSeeData) return <Navigate to="/" replace />;
 
   return (

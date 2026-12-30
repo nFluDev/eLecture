@@ -1,6 +1,6 @@
 import type { AuthTokensResponse } from '@akademiq/shared';
 
-// Access token lives ONLY in memory (project.md §20 — never localStorage).
+// Access token lives ONLY in memory (never localStorage).
 let accessToken: string | null = null;
 
 // Active university context — sent as X-University-Id on every request.

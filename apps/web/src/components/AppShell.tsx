@@ -22,7 +22,7 @@ interface NavItem {
   to: string;
   label: string;
   icon: string;
-  /** none: herkes; view: üye+; manage: editör+ (katılımcı veri GÖREMEZ, §4). */
+  /** none: herkes; view: üye+; manage: editör+ (katılımcı veri GÖREMEZ). */
   access: 'none' | 'view' | 'manage';
 }
 
@@ -125,7 +125,7 @@ function FrozenOutlet() {
   return <>{frozen}</>;
 }
 
-/** Published template's custom categories become data pages in the nav (§11). */
+/** Published template's custom categories become data pages in the nav. */
 function TemplateCategoryNav({
   onNavigate,
   collapsed,
@@ -387,7 +387,7 @@ function SidebarContent({
         <TemplateCategoryNav onNavigate={onNavigate} collapsed={collapsed} />
       </nav>
 
-      {/* Profil alanı: foto + ad + bildirim + çıkış (project.md §10).
+      {/* Profil alanı: foto + ad + bildirim + çıkış.
           Bildirim: sol tık sayfayı açar, SAĞ TIK baloncuğu açar. */}
       <div className={`relative border-t border-border ${collapsed ? 'p-2' : 'p-3'}`}>
         <NotificationBubble
@@ -589,7 +589,7 @@ export function AppShell() {
         ) : null}
       </AnimatePresence>
 
-      {/* İçerik — yumuşak sayfa geçişleri (project.md §14) */}
+      {/* İçerik — yumuşak sayfa geçişleri */}
       <main className="min-w-0 flex-1 pt-14 lg:pt-0">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div

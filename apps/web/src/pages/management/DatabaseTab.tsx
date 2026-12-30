@@ -55,7 +55,7 @@ export function DatabaseTab() {
       const res = await api<{ ok: boolean; message: string }>('/university-db/test', {
         method: 'POST',
       });
-      setTestResult(res); // sonuç modalla gösterilir (project.md §3.2)
+      setTestResult(res); // sonuç modalla gösterilir
       loadStatus();
     } catch (err) {
       setTestResult({

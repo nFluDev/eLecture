@@ -1,6 +1,6 @@
 /**
  * AkademiQ admin CLI — university admin rights are granted ONLY from the
- * server terminal (project.md §4). Runs inside the Dokploy container too.
+ * server terminal. Runs inside the Dokploy container too.
  *
  * Usage:
  *   npm run cli -- grant-admin --email kisi@mail.com --university "RECEP TAYYİP ERDOĞAN ÜNİVERSİTESİ"

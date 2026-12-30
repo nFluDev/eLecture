@@ -117,4 +117,9 @@ export const config = {
   defaultLocale: str('DEFAULT_LOCALE', 'tr'),
 };
 
+// Üretimde varsayılan/örnek JWT anahtarıyla açılma: kaynak herkese açık.
+if (config.isProd && ['insecure-dev-secret', 'change-me'].includes(config.jwtSecret)) {
+  throw new Error('Production ortamında JWT_SECRET güçlü ve benzersiz bir değer olmalıdır.');
+}
+
 export type AppConfig = typeof config;

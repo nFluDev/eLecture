@@ -1,6 +1,6 @@
-// AkademiQ core (app) database schema — project.md §3.1.
+// AkademiQ core (app) database schema
 // University-specific data NEVER lives here; it goes to each university's
-// own Postgres server, managed with raw `pg` (project.md §20).
+// own Postgres server, managed with raw `pg`.
 
 generator client {
   provider = "prisma-client-js"
@@ -126,7 +126,7 @@ model University {
   name        String  @unique
   slug        String  @unique
   isDemo      Boolean @default(false)
-  // KIDR editor is a separately sold module (project.md §7.1)
+  // KIDR editor is a separately sold module
   kidrEnabled Boolean @default(false)
   createdAt   DateTime @default(now())
 
@@ -342,7 +342,7 @@ model DashboardCategory {
   templateId String
   template   DashboardTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
   name       String
-  // HOME | COMPARE | CUSTOM — HOME and COMPARE are locked (project.md §11)
+  // HOME | COMPARE | CUSTOM — HOME and COMPARE are locked
   kind       String            @default("CUSTOM")
   order      Int               @default(0)
   createdAt  DateTime          @default(now())
@@ -361,7 +361,7 @@ model DashboardCard {
   type       String
   title      String            @default("")
   // Safe query definition: table + columns + aggregation + filters + sort.
-  // Raw SQL is never stored nor accepted (project.md §11).
+  // Raw SQL is never stored nor accepted.
   queryDef   Json?
   // Grid layout: { x, y, w, h } on a high-resolution grid
   layout     Json?
@@ -393,7 +393,7 @@ model KidrDocument {
 }
 
 // Latest published KIDR report of each (external) university, parsed into
-// sections. One record per university; newer year overwrites (project.md §7.3).
+// sections. One record per university; newer year overwrites.
 model KidrReport {
   id             String      @id @default(cuid())
   universityId   String?     @unique

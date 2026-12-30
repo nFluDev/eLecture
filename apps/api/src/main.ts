@@ -15,7 +15,7 @@ import { attachRtcServer } from './realtime/rtc-server';
 
 async function bootstrap() {
   // Persistent dirs (Dokploy volume mounts). Never crash when a volume is
-  // missing — create the path and log a warning instead (project.md §17).
+  // missing — create the path and log a warning instead.
   for (const dir of [config.uploadsDir, config.recordingsDir, config.tmpDir]) {
     try {
       mkdirSync(dir, { recursive: true });
@@ -71,7 +71,7 @@ async function bootstrap() {
 
   await app.listen(config.port);
 
-  // Raw WS servers (JWT-verified at upgrade, project.md §15).
+  // Raw WS servers (JWT-verified at upgrade).
   const prisma = app.get(PrismaService);
   attachYjsServer(app.getHttpServer(), prisma);
   attachRtcServer(app.getHttpServer(), prisma);

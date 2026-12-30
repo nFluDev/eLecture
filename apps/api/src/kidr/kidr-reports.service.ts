@@ -29,7 +29,7 @@ function fetchErrorMessage(e: unknown): string {
 }
 
 /**
- * KIDR report pipeline (project.md §7.3): a scheduled job scans the YÖKAK
+ * KIDR report pipeline: a scheduled job scans the YÖKAK
  * report page, downloads each university's LATEST report, parses the PDF into
  * sections and upserts kidr_reports (one row per university). A manual PDF
  * upload path exists as the reliable fallback.
@@ -83,7 +83,7 @@ export class KidrReportsService {
    *    Çıplak numaralı satırlar iç listelerle karışabildiğinden yalnızca
    *    YÖKAK şablon başlığıyla eşleşenler alt bölüm sayılır.
    * Parsing need not be perfect: when nothing is detected the whole report is
-   * kept as a single RAW section so the panel never shows empty (§20).
+   * kept as a single RAW section so the panel never shows empty.
    */
   splitSections(text: string): KidrSection[] {
     const normalize = (s: string) =>
@@ -147,7 +147,7 @@ export class KidrReportsService {
     return meaningful.map((s) => ({ ...s, text: s.text.trim().slice(0, 50000) }));
   }
 
-  // ----- Storage (one report per university; newer year wins, §7.3) -----
+  // ----- Storage (one report per university; newer year wins) -----
 
   async upsertReport(
     universityName: string,
@@ -225,7 +225,7 @@ export class KidrReportsService {
     return null;
   }
 
-  // ----- Scheduled scraper (respectful: delays + retries, §7.3) -----
+  // ----- Scheduled scraper (respectful: delays + retries) -----
 
   @Cron(process.env.YOKAK_SCRAPE_CRON ?? '0 3 * * *')
   async scheduledScrape(): Promise<void> {

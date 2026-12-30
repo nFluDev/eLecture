@@ -146,7 +146,7 @@ export function KidrEditor({ docId, onBack }: { docId: string; onBack: () => voi
     [ydoc, provider],
   );
 
-  // ----- Satır yazarlığı görsel katmanı (project.md §7.4) -----
+  // ----- Satır yazarlığı görsel katmanı -----
   const blameMap = useMemo(() => ydoc.getMap<string>('blame'), [ydoc]);
 
   const refreshBlame = useCallback(() => {
@@ -197,7 +197,7 @@ export function KidrEditor({ docId, onBack }: { docId: string; onBack: () => voi
     };
   }, [editor, blameMap, displayName, refreshBlame]);
 
-  // ----- Şablonu çek (§7.2) -----
+  // ----- Şablonu çek -----
   function pullTemplate() {
     if (!editor) return;
     const content = KIDR_TEMPLATE.map((s) => {
@@ -209,7 +209,7 @@ export function KidrEditor({ docId, onBack }: { docId: string; onBack: () => voi
     toast('success', 'YÖKAK KİDR şablonu editöre eklendi.');
   }
 
-  // ----- Sağ tık menüsü işlemleri (§7.2) -----
+  // ----- Sağ tık menüsü işlemleri -----
   function selectedText(): string {
     if (!editor) return '';
     const { from, to } = editor.state.selection;
@@ -312,7 +312,7 @@ export function KidrEditor({ docId, onBack }: { docId: string; onBack: () => voi
     }
   }
 
-  // ----- "Üniversitemiz özelinde doldur" — bölüm bölüm kuyruk (§7.2/§20) -----
+  // ----- "Üniversitemiz özelinde doldur" — bölüm bölüm kuyruk -----
   async function aiFillAll() {
     if (!editor) return;
     const sections = KIDR_TEMPLATE.filter((s) => s.code.includes('.') || s.code === 'SONUC');
@@ -435,7 +435,7 @@ export function KidrEditor({ docId, onBack }: { docId: string; onBack: () => voi
         >
           <div
             onContextMenu={(e) => {
-              // Tarayıcı menüsü değil, tamamen özel menü (§7.2).
+              // Tarayıcı menüsü değil, tamamen özel menü.
               e.preventDefault();
               setMenu({ x: e.clientX, y: e.clientY });
             }}
@@ -457,7 +457,7 @@ export function KidrEditor({ docId, onBack }: { docId: string; onBack: () => voi
           </div>
         </div>
 
-        {/* Diğer üniversite raporları paneli (§7.3) */}
+        {/* Diğer üniversite raporları paneli */}
         <ReportsPanel
           open={reportsOpen}
           onClose={() => setReportsOpen(false)}
@@ -465,7 +465,7 @@ export function KidrEditor({ docId, onBack }: { docId: string; onBack: () => voi
         />
       </div>
 
-      {/* Alt AI komut kutusu (§7.2) */}
+      {/* Alt AI komut kutusu */}
       <div className="border-t border-border bg-surface px-4 py-2.5">
         <form
           className="flex gap-2"

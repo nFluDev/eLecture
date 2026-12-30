@@ -49,7 +49,7 @@ interface CallContextValue {
   recording: boolean;
   chat: ChatEntry[];
   startCall: (userIds: string[]) => Promise<void>;
-  /** Bildirim üzerinden hâlâ aktif bir odaya katılma (§8). */
+  /** Bildirim üzerinden hâlâ aktif bir odaya katılma. */
   joinCall: (room: string) => Promise<void>;
   acceptIncoming: () => Promise<void>;
   rejectIncoming: () => void;
@@ -74,7 +74,7 @@ export function useCall(): CallContextValue {
 const RTC_CONFIG: RTCConfiguration = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
-    // TURN bilgileri env'den geliyorsa eklenir (project.md §8)
+    // TURN bilgileri env'den geliyorsa eklenir
     ...(import.meta.env.VITE_TURN_URL
       ? [
           {
@@ -88,9 +88,9 @@ const RTC_CONFIG: RTCConfiguration = {
 };
 
 /**
- * Site-wide call system (project.md §8): a persistent signaling socket, mesh
+ * Site-wide call system: a persistent signaling socket, mesh
  * WebRTC (≤8 participants), two-mode screen share and client-side recording
- * (MediaRecorder → chunked upload, project.md §20).
+ * (MediaRecorder → chunked upload).
  */
 export function CallProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -305,7 +305,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
-  // ----- Sayfa paylaşım modu (§8) -----
+  // ----- Sayfa paylaşım modu -----
   // 'site': akış olduğu gibi gider (sekme yayını gezinmeyi zaten takip eder).
   // 'page': paylaşım başlatılan sayfadan ayrılınca yayın DURAKLAR (kare
   // dondurulur), sayfaya dönünce kendiliğinden sürer.
@@ -433,7 +433,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (roomRef.current) send({ type: 'share-mode', room: roomRef.current, mode: 'off' });
   }, [send]);
 
-  /** Yayın sırasında modlar arasında geçiş butonu (§8). */
+  /** Yayın sırasında modlar arasında geçiş butonu. */
   const setShareModeLive = useCallback(
     (mode: Exclude<ShareMode, 'off'>) => {
       setShareMode(mode);
@@ -444,7 +444,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     [send, location.pathname],
   );
 
-  // ----- İstemci tarafı kayıt (§20): MediaRecorder + parçalı yükleme -----
+  // ----- İstemci tarafı kayıt: MediaRecorder + parçalı yükleme -----
 
   const startRecording = useCallback(async () => {
     const source = new MediaStream();

@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'crypt
 import { config } from '../config/config';
 
 /**
- * AES-256-GCM encryption for university DB connection URLs (project.md §3.2).
+ * AES-256-GCM encryption for university DB connection URLs.
  * Payload format: base64(iv).base64(ciphertext).base64(authTag)
  */
 @Injectable()
